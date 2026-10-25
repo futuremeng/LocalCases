@@ -110,3 +110,36 @@ api:
 - offset: 偏移量，默认0
 
 如：/api/search?search=拐卖妇女儿童&search_type=vsearch&offset=100
+-----------------------------
+
+### 结构化筛选参数（v2 索引；检索页的筛选表单就是这些参数）
+
+参数名                          | 含义              | 说明
+-------------------------------|------------------|------------------
+court                         | 法院              | 全称精确匹配
+region                        | 地区              | 由省/市法院名派生
+cause                         | 案由              | 精确匹配
+case_type / case_type_code    | 案件类型 / 类型码  |
+procedure                     | 审理程序          | 原值
+procedure_group               | 程序大类          | 民事/刑事/行政/执行等
+procedure_kind                | 程序细分          | 一审/二审/再审等
+source                        | 来源              |
+court_code                    | 法院代码          |
+year_from / year_to           | 裁判年份区间      | 含端点
+date_from / date_to           | 裁判日期区间      | YYYY-MM-DD，也可只写年份
+pub_from / pub_to             | 公开日期区间      | 同上
+has_text=true|false           | 是否有正文        |
+has_html=true|false           | 正文是否含标记     |
+min_text_len / max_text_len   | 正文字数区间      |
+sort=relevance|date|id        | 排序              | 默认 relevance，与旧版排序一致
+group_by=court,year           | 分面统计字段       | 页面侧栏 / /api/facets
+size                          | 分面桶数          | 页面默认 8，接口默认 20
+id_gt                         | 入库 id 游标      | 配合 sort=id，不受 offset 上限限制
+
+说明：
+
+1. 同一个参数用逗号分隔表示“或”（court=A市法院,B市法院），不同参数之间是“且”。
+2. 过滤是精确匹配（不走分词），所以法院、案由、法律要写全称；模糊词仍用关键词检索。
+3. 分面桶的计数来自 terms 聚合，长尾桶可能有误差；接口会同时返回
+   doc_count_error_upper_bound 和 sum_other_doc_count，做图表时请带上。
+4. /api/search 加 group_by 会一并返回分面；/api/facets 只返回分面（不取文档）。
