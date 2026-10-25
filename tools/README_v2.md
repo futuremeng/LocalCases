@@ -1,8 +1,12 @@
-# v2 结构化数据层（进行中）
+# v2 结构化数据层
 
-目标：在不触碰线上 v1（`fjall/` + `search_index/`，:5000）的前提下，给语料加一层
-**稳定 ID + 类型化字段 + 精确过滤/分面** 的可查询层（route D：先 fjall + tantivy
-结构化，后续再上 Parquet/SQL）。
+目标：给语料加一层 **稳定 ID + 类型化字段 + 精确过滤/分面** 的可查询层
+（route D：先 fjall + tantivy 结构化，后续再上 Parquet/SQL）。
+
+> 本分支已经把 v1 管线（老 keyspace、`convert`/`index`、`config_v1sample.toml`、
+> `parity_v1v2.py`）和 BT 下载脚本删掉了；下文凡提到 v1 的数字，都是删除之前的实测记录。
+> 冻结的 v1 二进制/配置在 `v1/`（不入库），线上 :5000/:5002 继续用它跑。
+> **语料不由本仓库提供**，见 README「许可与数据」。
 
 ## 组件
 
@@ -17,28 +21,26 @@
 | `src/query.rs` | 过滤参数解析 + `terms` 聚合请求构造 |
 | `controller.rs` | `/api/search`（新增过滤/排序/游标/`group_by`）、新端点 `/api/facets` |
 | `config_v2.toml` | 样本环境：`sample_data/`、`fjall_v2`、`search_index_v2`、:5001 |
-| `config_v1sample.toml` | 同一份样本的 v1 对照索引（:5002），用来证明关键词行为不变 |
 | `config_v2_s2.toml` | 第二个样本（2011+2012 两个年份）：`fjall_v2_s2`、:5004，专门测年份/日期区间 |
 | `config_v2_full.toml` | 全量：`fjall_v2_full`（146 GB）、`search_index_v2_full`（19 GB）、:5003 |
 | `tools/verify_v2.py` | 扫 CSV 得真值（含 v2 去重规则），逐项核对 API 计数/分面/排序/游标/详情页 |
 | `tools/spot_v2_api.py` | 纯 API 自洽体检（不扫 CSV），全量上也能跑：游标代数、分面桶=过滤总数、年份桶=日期区间、`has_text` 二分、详情页转义 |
-| `tools/parity_v1v2.py` | 同一语料的 v1/v2 关键词对照：总数差必须落在去重额度内，稀有查询逐篇比对命中集合 |
-| `tools/report_v2_full.py` | 全量报表：convert 年度计数 + v1/v2 索引文档数一张表，并断言 `kept+dup == rows == v1 文档数` |
+| `tools/report_v2_full.py` | 全量报表：convert 年度计数 + 索引文档数一张表（`kept+dup == rows`；v1 文档数一列在 v1 服务在线时才有值） |
 | `tools/ui_smoke.py` | 页面级冒烟：抓 HTML，把分面链接/条件 chip/分页/导出/游标链接逐个抓回来跟 `/api/search` 对数（点击分面后的总数 == 桶计数） |
 | `tools/cmp_v2.py` | 索引重建对照：先 `--dump` 旧索引的答案指纹，重建后 `--compare` 新索引。总数必须完全相等，`sort=id` 命中列表必须逐个相等；BM25 顺序不比（段布局变了同分文档顺序就会变） |
 
 ## 跑一遍（样本）
 
 ```bash
-ln -sfn ../裁判文书全量数据（已完成）/2013年裁判文书数据.zip sample_data/
+# 语料自己准备：把语料 zip 放进 sample_data/（不要解压），本仓库不提供语料
 cargo build -r --bins
 target/release/convert_v2 config_v2.toml     # 37s（旧参数 67s），可重复运行（幂等）
-target/release/index_v2  config_v2.toml      # 23s，989,517 docs / 260MB
+target/release/index_v2  config_v2.toml      # 5s（8 readers），989,517 docs / 266MB
 target/release/check_v2  config_v2.toml      # 体检：8 项 PASS
 target/release/main      config_v2.toml      # :5001
 python3 tools/verify_v2.py  --base http://127.0.0.1:5001 --raw sample_data   # 43/43
-python3 tools/spot_v2_api.py --base http://127.0.0.1:5001                    # 32/32
-python3 tools/parity_v1v2.py --v1 http://127.0.0.1:5002 --v2 http://127.0.0.1:5001  # 18/18
+python3 tools/spot_v2_api.py --base http://127.0.0.1:5001                    # 34/34
+python3 tools/ui_smoke.py --base http://127.0.0.1:5001 --year-from 2013 --year-to 2013
 ```
 
 ## 全量（37 个 zip，85M 行）
@@ -51,7 +53,6 @@ setsid nohup target/release/convert_v2 config_v2_full.toml > /tmp/convert_v2_ful
 target/release/check_v2 config_v2_full.toml          # 转换完先体检，再建索引
 setsid nohup target/release/index_v2 config_v2_full.toml > /tmp/index_v2_full.log 2>&1 < /dev/null &
 setsid nohup target/release/main config_v2_full.toml > /tmp/serve_v2_full.log 2>&1 < /dev/null &
-python3 tools/parity_v1v2.py --v1 http://127.0.0.1:5000 --v2 http://127.0.0.1:5003 --dups <dup 数>
 ```
 
 **断点续传实测**（2026-10-24，跑到 2014 年 11 月时 `kill -9`）：重启日志

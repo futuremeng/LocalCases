@@ -36,34 +36,29 @@ use qdrant_client::{
 pub use crate::query::SearchParams as QuerySearch;
 
 use crate::query::{SearchParams, Sort, aggs_json};
-use crate::{AppState, CONFIG, Case, CaseV2, remove_html_tags};
+use crate::{AppState, CONFIG, Case, CaseV2};
 
 static EXPORT_LIMIT: LazyLock<usize> = LazyLock::new(|| CONFIG.export_limit.unwrap_or(10000));
 static MAX_RESULTS: LazyLock<usize> = LazyLock::new(|| CONFIG.max_results.unwrap_or(50000));
-/// True when the configured keyspace/index hold schema-v2 (structured) records.
-static SCHEMA_V2: LazyLock<bool> = LazyLock::new(|| CONFIG.index_schema_version.unwrap_or(1) >= 2);
 
-/// Decode one record from the `cases` partition into the legacy `Case` shape.
-/// v2 rows keep all 15 columns, so `doc_id` is recovered from 原始链接.
+/// Decode one record from the `cases` partition into the page shape. Records are
+/// the v2 shape: all 15 raw columns with 全文 verbatim, so `doc_id` comes from
+/// 原始链接 (the doc key).
 fn decode_case(bytes: &[u8]) -> Case {
-    if *SCHEMA_V2 {
-        let (c, _): (CaseV2, _) = bincode::decode_from_slice(bytes, standard()).unwrap();
-        Case {
-            doc_id: c.doc_key().to_string(),
-            case_id: c.case_id,
-            case_name: c.case_name,
-            court: c.court,
-            case_type: c.case_type,
-            procedure: c.procedure,
-            judgment_date: c.judgment_date,
-            public_date: c.public_date,
-            parties: c.parties,
-            cause: c.cause,
-            legal_basis: c.legal_basis,
-            full_text: c.full_text,
-        }
-    } else {
-        bincode::decode_from_slice(bytes, standard()).unwrap().0
+    let (c, _): (CaseV2, _) = bincode::decode_from_slice(bytes, standard()).unwrap();
+    Case {
+        doc_id: c.doc_key().to_string(),
+        case_id: c.case_id,
+        case_name: c.case_name,
+        court: c.court,
+        case_type: c.case_type,
+        procedure: c.procedure,
+        judgment_date: c.judgment_date,
+        public_date: c.public_date,
+        parties: c.parties,
+        cause: c.cause,
+        legal_basis: c.legal_basis,
+        full_text: c.full_text,
     }
 }
 
@@ -119,17 +114,8 @@ pub async fn case(
         let mut case = decode_case(&v);
         case.parties = case.parties.trim_matches(',').replace(',', "，");
         case.legal_basis = case.legal_basis.trim_matches(',').replace(',', "，");
-        if *SCHEMA_V2 {
-            // v2 stores 全文 verbatim: escape it and keep the line breaks.
-            // (The `c_header` branch below only ever matches HTML-shaped v1 rows.)
-            case.full_text = render_text(case.full_text.trim());
-        }
-        if let Some(pos) = case.full_text.find(r#"c_header"#)
-            && let Some(start) = case.full_text[..pos].rfind("<")
-        {
-            case.full_text = case.full_text[start..].to_owned();
-            case.full_text = mark_c_right_strict(&case.full_text);
-        }
+        // 全文 is stored verbatim: escape it and rebuild the paragraph shape.
+        case.full_text = render_text(case.full_text.trim());
 
         #[allow(unused_mut)]
         let mut enable_similar = false;
@@ -830,14 +816,7 @@ async fn search_cases_inner(
     for id in ids {
         if let Some(v) = state.db.get(id.to_be_bytes()).unwrap() {
             let case = decode_case(&v);
-            let preview = if *SCHEMA_V2 {
-                case.full_text.trim().chars().take(240).collect::<String>()
-            } else {
-                remove_html_tags(&case.full_text)
-                    .chars()
-                    .take(240)
-                    .collect::<String>()
-            };
+            let preview = case.full_text.trim().chars().take(240).collect::<String>();
             let case_data = CaseData {
                 id,
                 preview,
@@ -1117,71 +1096,6 @@ pub async fn similar(id: u32, qclient: &Qdrant) -> Vec<u32> {
         tracing::error!("Qdrant recommend {id} failed");
     }
     ids
-}
-
-fn mark_c_right_strict(html: &str) -> String {
-    let document = scraper::Html::parse_document(html);
-    let selector = scraper::Selector::parse("div").unwrap();
-
-    let start_keywords = ["审判员", "审判长", "执行长"];
-    let clerk_keyword = "书记员";
-
-    let mut started = false;
-    let mut in_clerk_block = false;
-
-    let mut output = String::new();
-
-    for div in document.select(&selector) {
-        let raw_text: String = div.text().collect::<Vec<_>>().join("");
-        let text = normalize_no_whitespace(&raw_text);
-
-        let is_start = start_keywords.iter().any(|k| text.starts_with(k));
-        let is_clerk = text.starts_with(clerk_keyword);
-
-        if !started && is_start {
-            started = true;
-        }
-
-        if started && is_clerk {
-            in_clerk_block = true;
-        }
-
-        let should_mark = started && (!in_clerk_block || is_clerk);
-
-        let mut div_html = div.html();
-
-        if should_mark {
-            let already_marked = div
-                .value()
-                .attr("class")
-                .map(|c| c.split_whitespace().any(|x| x == "c_right"))
-                .unwrap_or(false);
-
-            if !already_marked {
-                if div.value().attr("class").is_some() {
-                    div_html = div_html.replacen("class=\"", "class=\"c_right ", 1);
-                } else {
-                    div_html = div_html.replacen("<div", "<div class=\"c_right\"", 1);
-                }
-            }
-        }
-
-        output.push_str(&div_html);
-        output.push('\n');
-
-        if in_clerk_block && !is_clerk {
-            started = false;
-            in_clerk_block = false;
-        }
-    }
-
-    output
-}
-
-fn normalize_no_whitespace(s: &str) -> String {
-    s.chars()
-        .filter(|c| !c.is_whitespace() && *c != '　')
-        .collect()
 }
 
 #[cfg(test)]

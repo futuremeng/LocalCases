@@ -204,10 +204,10 @@ fn main() {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         eprintln!(
             "usage: index_v2 [config.toml] [--workers=N]\n\
-             Builds a schema-v2 tantivy index from the v2 keyspace. Requires\n\
-             index_schema_version = 2 in the config. `--workers` sets how many\n\
-             threads scan the keyspace in key ranges (writer threads are\n\
-             separate and come from the machine's parallelism)."
+             Builds the tantivy index (structured fields included) from the v2\n\
+             keyspace. `--workers` sets how many threads scan the keyspace in key\n\
+             ranges (writer threads are separate and come from the machine's\n\
+             parallelism)."
         );
         return;
     }
@@ -229,10 +229,6 @@ fn main() {
         ))
         .with(tracing_subscriber::fmt::layer())
         .init();
-
-    if CONFIG.index_schema_version.unwrap_or(1) < 2 {
-        panic!("config must set index_schema_version = 2 for index_v2");
-    }
 
     let schema = Tan::schema();
     let h = Arc::new(handles(&schema));

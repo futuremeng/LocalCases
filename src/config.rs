@@ -8,10 +8,6 @@ pub struct Config {
     pub db: String,
     pub index_path: String,
     pub index_with_full_text: bool,
-    /// 1 = full-text only (what is deployed today), 2 = full-text + structured
-    /// fields for filtering/aggregation. Default keeps existing configs valid.
-    #[serde(default)]
-    pub index_schema_version: Option<u8>,
     pub addr: String,
     pub raw_data_path: Option<String>,
     pub export_limit: Option<usize>,

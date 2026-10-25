@@ -3,7 +3,6 @@ pub use config::CONFIG;
 pub use controller::{api_facets, api_search, case, help, search, style};
 use fjall::{KvSeparationOptions, PartitionCreateOptions, PartitionHandle};
 pub use model::CaseV2;
-use scraper::Html;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tantivy::Searcher;
@@ -86,9 +85,4 @@ pub struct Case {
     pub legal_basis: String,
     #[serde(rename = "全文")]
     pub full_text: String,
-}
-
-pub fn remove_html_tags(html: &str) -> String {
-    let document = Html::parse_document(html);
-    document.root_element().text().collect::<Vec<_>>().join(" ")
 }

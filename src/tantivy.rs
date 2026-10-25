@@ -5,8 +5,8 @@ use tantivy::{
     directory::MmapDirectory,
     query::QueryParser,
     schema::{
-        FAST, Field, INDEXED, IndexRecordOption, NumericOptions, STORED, Schema, SchemaBuilder,
-        TextFieldIndexing, TextOptions,
+        FAST, Field, INDEXED, IndexRecordOption, NumericOptions, STORED, Schema, TextFieldIndexing,
+        TextOptions,
     },
     tokenizer::{RAW_TOKENIZER_NAME, RemoveLongFilter, StopWordFilter, TextAnalyzer},
 };
@@ -64,41 +64,12 @@ pub struct StructuredFields {
 pub struct Tan;
 impl Tan {
     pub fn schema() -> Schema {
-        if CONFIG.index_schema_version.unwrap_or(1) >= 2 {
-            return Self::schema_v2();
-        }
-        Self::schema_v1()
+        Self::schema_v2()
     }
 
-    fn schema_v1() -> Schema {
-        let mut schema_builder = SchemaBuilder::default();
-
-        let text_indexing = TextFieldIndexing::default()
-            .set_tokenizer("jieba")
-            .set_index_option(IndexRecordOption::WithFreqsAndPositions);
-        let num_options = NumericOptions::default().set_indexed();
-        let text_options_nostored = TextOptions::default().set_indexing_options(text_indexing);
-        schema_builder.add_u64_field("id", STORED);
-        schema_builder.add_text_field("case_id", text_options_nostored.clone());
-        schema_builder.add_text_field("case_name", text_options_nostored.clone());
-        schema_builder.add_text_field("court", text_options_nostored.clone());
-        schema_builder.add_text_field("case_type", text_options_nostored.clone());
-        schema_builder.add_text_field("procedure", text_options_nostored.clone());
-        schema_builder.add_text_field("judgment_date", text_options_nostored.clone());
-        schema_builder.add_u64_field("year", num_options.clone());
-        schema_builder.add_u64_field("month", num_options.clone());
-        schema_builder.add_u64_field("day", num_options);
-        schema_builder.add_text_field("public_date", text_options_nostored.clone());
-        schema_builder.add_text_field("parties", text_options_nostored.clone());
-        schema_builder.add_text_field("cause", text_options_nostored.clone());
-
-        schema_builder.add_text_field("legal_basis", text_options_nostored.clone());
-        schema_builder.add_text_field("full_text", text_options_nostored);
-        schema_builder.build()
-    }
-
-    /// Schema v2: everything v1 has (same names, same jieba analyzer, same
-    /// boosts) plus raw+fast structured fields for filtering and aggregation.
+    /// The schema: jieba-tokenized full-text fields (same names and boosts as the
+    /// first version of this tool) plus raw+fast structured fields for exact
+    /// filtering and aggregation.
     pub fn schema_v2() -> Schema {
         let mut schema_builder = Schema::builder();
 

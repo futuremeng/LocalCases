@@ -27,3 +27,6 @@ __pycache__/
 /search_index_v2_par1
 /search_index_v2_par8
 /search_index_v2_full_par
+
+# v1 (legacy keyspace) is no longer built from this branch; the running :5000/:5002 services keep their frozen binary + config here.
+/v1/
