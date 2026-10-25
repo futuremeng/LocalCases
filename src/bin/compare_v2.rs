@@ -80,8 +80,8 @@ fn main() {
     if args.iter().any(|a| a == "--help" || a == "-h") || args.len() < 3 {
         eprintln!(
             "usage: compare_v2 <keyspace A> <keyspace B> [--ignore-progress-values]\n\
-             Exits non-zero if the two keyspaces hold different ids, records or\
-             counters. With --ignore-progress-values the checkpoint partition is\
+             Exits non-zero if the two keyspaces hold different ids, records or\n\
+             counters. With --ignore-progress-values the checkpoint partition is\n\
              compared by key only (its payload format changed on 2026-10-25)."
         );
         exit(2);

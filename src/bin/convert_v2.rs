@@ -206,7 +206,7 @@ fn main() {
     if std::env::args().any(|a| a == "--help" || a == "-h") {
         eprintln!(
             "usage: convert_v2 [config.toml] [--workers=N] [--batch=N]\n\
-             [--wbs-mb=N] [--io-workers=N]\n\
+             [--wbs-mb=N] [--io-workers=N] [--compact]\n\
              Converts the raw CSV export into the v2 keyspace (L0 records, L1\n\
              derived records, stable ids, manifest, quality counters). Safe to\n\
              re-run: progress is checkpointed per CSV member. `--workers` sets how\n\
