@@ -16,6 +16,14 @@ pub struct Config {
     pub raw_data_path: Option<String>,
     pub export_limit: Option<usize>,
     pub max_results: Option<usize>,
+    /// Facet groups the search page shows when the request named none. Default:
+    /// court, year, case_type, procedure_group. `law` over the full corpus adds
+    /// ~2.5 s to every page, so it is not in the default set.
+    #[serde(default)]
+    pub page_facets: Option<Vec<String>>,
+    /// Facet buckets per group on the search page (API default stays 20).
+    #[serde(default)]
+    pub page_facet_size: Option<usize>,
     #[cfg(feature = "vsearch")]
     pub qdrant_grpc: String,
     #[cfg(feature = "vsearch")]

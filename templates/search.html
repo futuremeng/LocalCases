@@ -40,14 +40,14 @@
                 <label>案由<input type="text" name="cause" value="{{ form.cause }}" /></label>
                 <label>法律<input type="text" name="law" value="{{ form.law }}" placeholder="《…》全称" /></label>
                 <label>来源<input type="text" name="source" value="{{ form.source }}" /></label>
-                <label>年份<input type="text" name="year_from" value="{{ form.year_from }}" class="yr" />–<input type="text" name="year_to" value="{{ form.year_to }}" class="yr" /></label>
-                <label>裁判日期<input type="text" name="date_from" value="{{ form.date_from }}" placeholder="YYYY-MM-DD" class="dt" />–<input type="text" name="date_to" value="{{ form.date_to }}" class="dt" /></label>
+                <label>年份<input type="number" inputmode="numeric" name="year_from" value="{{ form.year_from }}" class="yr" min="1949" max="2100" />–<input type="number" inputmode="numeric" name="year_to" value="{{ form.year_to }}" class="yr" min="1949" max="2100" /></label>
+                <label>裁判日期<input type="date" name="date_from" value="{{ form.date_from }}" class="dt" />–<input type="date" name="date_to" value="{{ form.date_to }}" class="dt" /></label>
                 <label>正文<select name="has_text">
                     <option value="">不限</option>
                     <option value="true" {% if form.has_text == "true" %}selected{% endif %}>有</option>
                     <option value="false" {% if form.has_text == "false" %}selected{% endif %}>无</option>
                 </select></label>
-                <label>最少字数<input type="text" name="min_text_len" value="{{ form.min_text_len }}" class="yr" /></label>
+                <label>最少字数<input type="number" name="min_text_len" value="{{ form.min_text_len }}" class="yr" min="0" step="100" /></label>
                 <label>排序<select name="sort">
                     <option value="relevance">相关度</option>
                     <option value="date" {% if form.sort == "date" %}selected{% endif %}>裁判日期</option>
@@ -109,7 +109,7 @@
                 <ul>
                     {% for b in g.buckets %}
                     <li>
-                        <a class="{% if b.selected %}on{% endif %}" href="{{ b.href }}"{% if b.selected %} title="点击取消该条件"{% endif %}>{{ b.key }}</a>
+                        <a class="{% if b.selected %}on{% endif %}" href="{{ b.href }}" title="{% if b.selected %}点击移除此值{% else %}点击加入此值，同组内多个值之间是或关系{% endif %}">{{ b.key }}</a>
                         <span class="cnt">{{ b.count }}{% if b.approximate %}<span class="err" title="该桶计数可能有误差">±</span>{% endif %}</span>
                     </li>
                     {% endfor %}

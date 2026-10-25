@@ -219,12 +219,26 @@ struct SearchMeta {
     structured: bool,
 }
 
-/// Facet groups the HTML page asks for when the caller did not name any. Cheap
-/// ones only: a `law` facet costs ~2.5 s over the full corpus, so the page only
-/// shows it when `group_by=law` was requested explicitly.
-const PAGE_FACETS: &[&str] = &["court", "year", "case_type", "procedure_group"];
-/// Buckets per group on the search page (the API default stays 20).
-const PAGE_FACET_SIZE: usize = 8;
+/// Default facet groups for the HTML page. Cheap ones only: a `law` facet costs
+/// ~2.5 s over the full corpus, so it appears only when `group_by=law` names it
+/// or the config asks for it (`page_facets`).
+const DEFAULT_PAGE_FACETS: &[&str] = &["court", "year", "case_type", "procedure_group"];
+
+static PAGE_FACETS: LazyLock<Vec<String>> = LazyLock::new(|| match CONFIG.page_facets.as_ref() {
+    Some(v) if !v.is_empty() => v.clone(),
+    _ => DEFAULT_PAGE_FACETS
+        .iter()
+        .map(|g| (*g).to_string())
+        .collect(),
+});
+
+/// Buckets per facet group on the search page (the API default stays 20).
+static PAGE_FACET_SIZE: LazyLock<usize> = LazyLock::new(|| {
+    CONFIG
+        .page_facet_size
+        .unwrap_or(8)
+        .clamp(1, crate::query::MAX_FACET_SIZE)
+});
 
 /// Percent-encode one query-string value. Every generated link goes through
 /// this: askama HTML-escapes `&`/`%`/`+`, which does not make them safe *in a
@@ -278,11 +292,14 @@ fn page_params(p: &SearchParams) -> Vec<(String, String)> {
     keep(&mut out, "min_text_len", p.min_text_len.as_ref());
     keep(&mut out, "max_text_len", p.max_text_len.as_ref());
     keep(&mut out, "sort", p.sort.as_ref());
+    // how many buckets to show is a display preference: after clicking "更多",
+    // picking a facet or paging must not silently drop back to the default
+    let size = p.size.map(|s| s.to_string());
+    keep(&mut out, "size", size.as_ref());
     out
 }
 
-/// Replace (or, with `None`, drop) one parameter: always at most one value per
-/// key, which is what picking a facet means in this UI.
+/// Replace (or, with `None`, drop) one parameter as a whole.
 fn overridden(
     params: &[(String, String)],
     key: &str,
@@ -309,18 +326,66 @@ fn qs(params: &[(String, String)]) -> String {
     )
 }
 
+/// Buckets per facet group for one request: what the caller asked for, clamped,
+/// or `page_default` (the page's configured value, 20 for the bare API).
+fn effective_facet_size(p: &SearchParams, page_default: usize) -> usize {
+    p.size
+        .unwrap_or(page_default)
+        .clamp(1, crate::query::MAX_FACET_SIZE)
+}
+
 fn paged(params: &[(String, String)], offset: usize) -> String {
     qs(&overridden(params, "offset", Some(&offset.to_string())))
 }
 
+/// One filter parameter may carry several values of the same field: the API
+/// reads a comma as OR, so the page keeps exactly one parameter per field with
+/// a comma-joined list instead of duplicating the key.
+fn split_values(v: &str) -> Vec<&str> {
+    v.split(',')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+fn values_of(params: &[(String, String)], key: &str) -> Vec<String> {
+    params
+        .iter()
+        .filter(|(k, _)| k == key)
+        .flat_map(|(_, v)| split_values(v).into_iter().map(str::to_owned))
+        .collect()
+}
+
+/// Add or drop one value inside a field's parameter list.
+fn with_value(
+    params: &[(String, String)],
+    key: &str,
+    value: &str,
+    add: bool,
+) -> Vec<(String, String)> {
+    let mut vals = values_of(params, key);
+    if add {
+        if !vals.iter().any(|v| v == value) {
+            vals.push(value.to_owned());
+        }
+    } else {
+        vals.retain(|v| v != value);
+    }
+    let mut out: Vec<(String, String)> = params.iter().filter(|(k, _)| k != key).cloned().collect();
+    if !vals.is_empty() {
+        out.push((key.to_owned(), vals.join(",")));
+    }
+    out
+}
+
 /// `year` is a numeric field, so one year bucket means a from/to pair; every
-/// other group filters on its own name.
+/// other group ORs the clicked value into its own parameter.
 fn group_href(group: &str, key: &str, params: &[(String, String)]) -> String {
     if group == "year" {
         let p = overridden(params, "year_from", Some(key));
         qs(&overridden(&p, "year_to", Some(key)))
     } else {
-        qs(&overridden(params, group, Some(key)))
+        qs(&with_value(params, group, key, true))
     }
 }
 
@@ -330,10 +395,11 @@ fn group_selected(group: &str, key: &str, params: &[(String, String)]) -> bool {
             .iter()
             .all(|k| params.iter().any(|(pk, v)| pk == k && v == key))
     } else {
-        params.iter().any(|(k, v)| k == group && v == key)
+        values_of(params, group).iter().any(|v| v == key)
     }
 }
 
+/// Drop a whole group (both year bounds, or the one comma-separated list).
 fn group_clear_href(group: &str, params: &[(String, String)]) -> String {
     if group == "year" {
         let p = overridden(params, "year_from", None);
@@ -460,6 +526,7 @@ fn facet_views(
     facets: &serde_json::Value,
     groups: &[String],
     params: &[(String, String)],
+    size: usize,
 ) -> Vec<FacetGroup> {
     let mut out = Vec::new();
     for name in groups {
@@ -485,7 +552,9 @@ fn facet_views(
                         Some(FacetBucket {
                             approximate: error_bound > 0,
                             href: if selected {
-                                group_clear_href(name, params)
+                                // clicking a value that is already chosen drops
+                                // just that value, not the whole field
+                                qs(&with_value(params, name, &key, false))
                             } else {
                                 group_href(name, &key, params)
                             },
@@ -501,8 +570,22 @@ fn facet_views(
             continue;
         }
         out.push(FacetGroup {
-            fewer_href: qs(&overridden(params, "size", Some("3"))),
-            more_href: qs(&overridden(params, "size", Some("50"))),
+            // relative to what is on screen now, so the toggle still makes
+            // sense whatever `page_facet_size` the config asks for
+            fewer_href: qs(&overridden(
+                params,
+                "size",
+                Some(&((size / 2).max(1)).to_string()),
+            )),
+            more_href: qs(&overridden(
+                params,
+                "size",
+                Some(
+                    &(size.saturating_mul(6))
+                        .min(crate::query::MAX_FACET_SIZE)
+                        .to_string(),
+                ),
+            )),
             name: name.clone(),
             label: label_of(name).to_owned(),
             error_bound,
@@ -519,15 +602,17 @@ fn chips(params: &[(String, String)]) -> Vec<Chip> {
     for (k, v) in params {
         if matches!(
             k.as_str(),
-            "search" | "search_type" | "sort" | "year_from" | "year_to"
+            "search" | "search_type" | "sort" | "size" | "year_from" | "year_to"
         ) {
             continue;
         }
-        out.push(Chip {
-            label: label_of(k).to_owned(),
-            value: v.clone(),
-            href: group_clear_href(k, params),
-        });
+        for value in split_values(v) {
+            out.push(Chip {
+                label: label_of(k),
+                value: value.to_owned(),
+                href: qs(&with_value(params, k, value, false)),
+            });
+        }
     }
     let bound = |k: &str| {
         params
@@ -593,12 +678,9 @@ async fn search_cases_inner(
     let filters = input.filters().map_err(|e| (StatusCode::BAD_REQUEST, e))?;
     let mut groups = input.groups();
     if groups.is_empty() && page_facets && state.searcher.structured.is_some() {
-        groups = PAGE_FACETS.iter().map(|g| (*g).to_string()).collect();
+        groups = PAGE_FACETS.clone();
     }
-    let facet_size = input
-        .size
-        .unwrap_or(if page_facets { PAGE_FACET_SIZE } else { 20 })
-        .clamp(1, 1000);
+    let facet_size = effective_facet_size(&input, if page_facets { *PAGE_FACET_SIZE } else { 20 });
     // Sorting by a fast field only exists on schema v2 indexes.
     let sort = if state.searcher.structured.is_some() {
         input.sort()
@@ -904,7 +986,14 @@ pub async fn search(query: Query<QuerySearch>, state: State<AppState>) -> impl I
         chips: chips(&carried),
         groups: facets
             .as_ref()
-            .map(|f| facet_views(f, &groups, &carried))
+            .map(|f| {
+                facet_views(
+                    f,
+                    &groups,
+                    &carried,
+                    effective_facet_size(&params, *PAGE_FACET_SIZE),
+                )
+            })
             .unwrap_or_default(),
         prev_href: if offset >= 20 {
             paged(&carried, offset - 20)
@@ -1141,14 +1230,22 @@ mod ui_tests {
     }
 
     #[test]
-    fn picking_a_facet_replaces_the_previous_value_once() {
+    fn clicking_a_second_value_ors_it_into_the_same_parameter() {
         let p = vec![
             ("search".to_string(), "合同".to_string()),
             ("court".to_string(), "旧法院".to_string()),
         ];
-        let h = group_href("court", "北京市朝阳区人民法院", &p);
+        let h = group_href("court", "慈溪市人民法院", &p);
+        // one parameter, comma-joined: the API reads a comma as OR
         assert_eq!(h.matches("court=").count(), 1, "{h}");
         assert!(h.starts_with("/?search=%E5%90%88%E5%90%8C&court="), "{h}");
+        assert!(h.contains("%2C"), "{h}");
+        let back = overridden(&[("court".to_string(), "A,B".to_string())], "court", None);
+        assert!(back.is_empty());
+        assert_eq!(
+            values_of(&[("court".to_string(), "A, B,".to_string())], "court").len(),
+            2
+        );
     }
 
     #[test]
@@ -1192,7 +1289,7 @@ mod ui_tests {
         });
         let groups = vec!["court".to_string(), "year".to_string()];
         let p = vec![("search".to_string(), "借款".to_string())];
-        let views = facet_views(&j, &groups, &p);
+        let views = facet_views(&j, &groups, &p, 8);
         assert_eq!(views.len(), 2, "sidebar order follows the request");
         assert_eq!(views[0].buckets[0].count, 243266);
         assert!(views[0].buckets[0].approximate);
@@ -1202,7 +1299,7 @@ mod ui_tests {
     }
 
     #[test]
-    fn a_selected_bucket_link_clears_instead_of_repeating_the_filter() {
+    fn a_selected_bucket_link_drops_just_that_value() {
         let j = serde_json::json!({"court": {
             "buckets": [{"key": "A", "doc_count": 1}],
             "doc_count_error_upper_bound": 0,
@@ -1210,7 +1307,7 @@ mod ui_tests {
         }});
         let groups = vec!["court".to_string()];
         let p = vec![("court".to_string(), "A".to_string())];
-        let v = facet_views(&j, &groups, &p);
+        let v = facet_views(&j, &groups, &p, 8);
         assert!(v[0].buckets[0].selected);
         assert_eq!(v[0].buckets[0].href, "/");
 
@@ -1221,6 +1318,60 @@ mod ui_tests {
         assert_eq!(c.len(), 1, "the keyword is not a chip");
         assert_eq!(c[0].label, "法院");
         assert_eq!(c[0].href, "/?search=%E5%90%88%E5%90%8C");
+    }
+
+    #[test]
+    fn several_values_of_one_group_each_get_a_chip_and_can_be_removed_alone() {
+        let j = serde_json::json!({"court": {
+            "buckets": [{"key": "A", "doc_count": 1}, {"key": "B", "doc_count": 2}],
+            "doc_count_error_upper_bound": 0,
+            "sum_other_doc_count": 0
+        }});
+        let groups = vec!["court".to_string()];
+        let p = vec![("court".to_string(), "A,B".to_string())];
+        let v = facet_views(&j, &groups, &p, 8);
+        assert!(
+            v[0].buckets.iter().all(|b| b.selected),
+            "both values are active"
+        );
+        let a = v[0].buckets.iter().find(|b| b.key == "A").unwrap();
+        assert!(a.href.contains("court=B"), "{}", a.href);
+        let c = chips(&p);
+        assert_eq!(c.len(), 2, "one chip per value");
+        assert!(c[0].href.contains("court=B") && c[1].href.contains("court=A"));
+        assert_eq!(
+            chips(&vec![("court".to_string(), "A,B".to_string())]).len(),
+            2
+        );
+    }
+
+    #[test]
+    fn a_chosen_facet_size_survives_into_every_link() {
+        let mut p = SearchParams::default();
+        p.search = Some("合同".to_owned());
+        p.size = Some(48);
+        let c = page_params(&p);
+        assert!(c.iter().any(|(k, v)| k == "size" && v == "48"), "{c:?}");
+        assert!(paged(&c, 20).contains("size=48"), "paging keeps it");
+        assert!(
+            facet_views(
+                &serde_json::json!({"court": {
+                    "buckets": [{"key": "A", "doc_count": 1}],
+                    "doc_count_error_upper_bound": 0,
+                    "sum_other_doc_count": 0
+                }}),
+                &vec!["court".to_string()],
+                &c,
+                48
+            )[0]
+            .more_href
+            .contains("size=288"),
+            "更多 is relative to the size on screen"
+        );
+        assert!(
+            chips(&c).is_empty(),
+            "facet size is not a filter, so no chip"
+        );
     }
 
     #[test]

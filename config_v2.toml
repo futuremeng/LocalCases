@@ -15,3 +15,9 @@ raw_data_path = "sample_data"
 qdrant_grpc = "http://localhost:6334"
 embedding_model = 1
 collection_name = "cases"
+
+# Search-page facet sidebar: cheap groups by default. A `law` facet costs
+# ~2.5 s per page over the full corpus, so it is only computed when the request
+# names it (group_by=law).
+page_facets = ["court", "year", "case_type", "procedure_group"]
+page_facet_size = 8

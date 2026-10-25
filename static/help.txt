@@ -143,3 +143,6 @@ id_gt                         | 入库 id 游标      | 配合 sort=id，不受 
 3. 分面桶的计数来自 terms 聚合，长尾桶可能有误差；接口会同时返回
    doc_count_error_upper_bound 和 sum_other_doc_count，做图表时请带上。
 4. /api/search 加 group_by 会一并返回分面；/api/facets 只返回分面（不取文档）。
+5. 检索页同一组可以点多个值，叠加成“或”（地址里是一个参数 court=A,B）；再点一次
+   那个值、或点条件标签上的 ✕，只去掉这一个值。侧栏默认显示 法院 / 年份 /
+   案件类型 / 程序 四组，每组 8 个桶（服务端配置 page_facets、page_facet_size 可改）。

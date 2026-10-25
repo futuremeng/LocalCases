@@ -13,6 +13,10 @@ use tantivy::schema::{Field, IndexRecordOption};
 use crate::extract::date_days;
 use crate::tantivy::StructuredFields;
 
+/// Upper bound on facet buckets: `size=` must not be able to ask for an
+/// unbounded term scan.
+pub const MAX_FACET_SIZE: usize = 1000;
+
 /// Public facet/filter name -> tantivy field name.
 pub const GROUPS: &[(&str, &str)] = &[
     ("court", "court_s"),

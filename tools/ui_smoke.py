@@ -71,7 +71,7 @@ def main():
     )
     court_bucket = None
     if court_links:
-        m = re.search(r'<a class="" href="([^"]+)">([^<]+)</a>\s*<span class="cnt">(\d+)', court_links[0])
+        m = re.search(r'<a class=""[^>]*href="([^"]+)"[^>]*>([^<]+)</a>\s*<span class="cnt">(\d+)', court_links[0])
         if m:
             court_bucket = (html.unescape(m.group(1)), html.unescape(m.group(2)), int(m.group(3)))
     check("court facet bucket parsed", court_bucket is not None, str(court_bucket and court_bucket[1]))
@@ -97,9 +97,81 @@ def main():
             unt = api(base, "?" + urllib.parse.urlparse(html.unescape(m2.group(1))).query)["search_meta"]["total"]
             check("untoggle returns to unfiltered total", unt == api_total, f"{unt} vs {api_total}")
 
+    # 3b. several values of one group are ORed: exactly what clicking two facet
+    #     links produces, so check chips, marks and the combined total. Facet
+    #     counts can be approximate (terms aggregation runs per segment), so the
+    #     bounds come from the error bound the page itself reports.
+    if court_bucket:
+        href, key, cnt = court_bucket
+        sec = re.search(r'id="facet-court">(.*?)</section>', page, re.S)
+        bound = 0
+        if sec:
+            mb = re.search(r'\u8bef\u5dee\u4e0a\u9650 (\d+)', sec.group(1))
+            bound = int(mb.group(1)) if mb else 0
+            items = re.findall(
+                r'<a class=""[^>]*href="([^"]+)"[^>]*>([^<]+)</a>\s*'
+                r'<span class="cnt">(\d+)',
+                sec.group(1),
+            )
+        else:
+            items = []
+        other = next(
+            ((html.unescape(k), int(c)) for _h, k, c in items if html.unescape(k) != key), None
+        )
+        check("a second court bucket is offered to add", other is not None, str(items[:2]))
+        if other:
+            key2, cnt2 = other
+            both_q = urllib.parse.urlencode({"search": q, "court": f"{key},{key2}"})
+            p3 = get(base, "/?" + both_q)
+            api_both = api(base, "?" + both_q)["search_meta"]["total"]
+            check(
+                "OR total between the larger and the sum",
+                cnt - bound <= api_both <= cnt + cnt2 + bound,
+                f"{cnt} | {api_both} | {cnt + cnt2} (bound {bound})",
+            )
+            check("page shows the same total", total_of(p3) == api_both,
+                  f"{total_of(p3)} vs {api_both}")
+            chips3 = [
+                c
+                for c in re.findall(r'<a class="chip" href="([^"]+)"[^>]*>([^<]*)</a>', p3)
+                if c[1].startswith("\u6cd5\u9662\uff1a")
+            ]
+            check("one chip per selected value", len(chips3) == 2, str([c[1] for c in chips3]))
+            sec3 = re.search(r'id="facet-court">(.*?)</section>', p3, re.S)
+            on = re.findall(r'<a class="on"[^>]*>([^<]+)</a>', sec3.group(1)) if sec3 else []
+            check("both buckets are marked as active", sorted(on) == sorted([key, key2]), str(on))
+            if len(chips3) == 2:
+                rem = urllib.parse.parse_qs(urllib.parse.urlparse(html.unescape(chips3[0][0])).query)
+                check("removing one chip leaves the other value", rem.get("court") == [key2],
+                      str(rem.get("court")))
+                left = api(base, "?" + urllib.parse.urlencode({k: v[0] for k, v in rem.items()}))
+                got = left["search_meta"]["total"]
+                check("the remaining value counts on its own", abs(got - cnt2) <= bound,
+                      f"{got} vs {cnt2} (bound {bound})")
+
+    # 3c. the 更多/更少 toggle is relative and survives the next click
+    more = re.search(r'id="facet-court">(.*?)</section>', page, re.S)
+    more_href = more and re.search(r'<a href="([^"]+)">\u66f4\u591a</a>', more.group(1))
+    check("facet toggle offered", bool(more_href))
+    if more_href:
+        href_more = html.unescape(more_href.group(1))
+        q_more = urllib.parse.parse_qs(urllib.parse.urlparse(href_more).query)
+        want = int(q_more.get("size", ["0"])[0])
+        check("更多 asks for more buckets than the page default", want > 8, f"size={want}")
+        p_more = get(base, href_more)
+        sec_more = re.search(r'id="facet-court">(.*?)</section>', p_more, re.S)
+        shown = len(re.findall(r'<li>', sec_more.group(1))) if sec_more else 0
+        check("more buckets actually rendered", shown > 8, f"{shown} buckets")
+        keep_size = re.search(r'<a class=""[^>]*href="([^"]+)"', sec_more.group(1)) if sec_more else None
+        check(
+            "the next facet click keeps the chosen facet size",
+            keep_size is not None and "size=" in html.unescape(keep_size.group(1)),
+            html.unescape(keep_size.group(1)) if keep_size else "",
+        )
+
     # 4. year facet -> from/to pair
     ysec = re.findall(r'id="facet-year".*?</section>', page, re.S)
-    ym = ysec and re.search(r'<a class="" href="([^"]+)">(\d{4})</a>\s*<span class="cnt">(\d+)', ysec[0])
+    ym = ysec and re.search(r'<a class=""[^>]* href="([^"]+)"[^>]*>(\d{4})</a>\s*<span class="cnt">(\d+)', ysec[0])
     check("year facet bucket parsed", ym is not None, ym.group(2) if ym else "")
     if ym:
         href, year, cnt = html.unescape(ym.group(1)), ym.group(2), int(ym.group(3))
