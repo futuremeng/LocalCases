@@ -12,10 +12,22 @@
 //! - progress is checkpointed per CSV member inside the same atomic batch as the
 //!   data, so an interrupted run resumes exactly where it stopped;
 //! - per-member manifest rows and data-quality counters are recorded.
+//!
+//! Reading is parallel (one thread per CSV member: zip inflate + CSV decode +
+//! L1 derivation, fed through bounded channels), but ids are handed out and
+//! batches committed by a single writer thread that consumes members and rows in
+//! the original traversal order — so a parallel run produces exactly what a
+//! serial one did, `compare_v2` checks that byte-for-byte. That split matches
+//! where the time actually goes: on the 1.54 GB sample the reader side is ~15 s
+//! of wall time while fjall commits are ~44 s, so parallel readers alone buy
+//! nothing; the write path (`--wbs-mb` / `--memtable-mb` / `--journal-mb` /
+//! `--io-workers`) is what moves the number, 64 s -> 37 s.
 
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::thread;
 
 use bincode::config::standard;
 use bincode::{Decode, Encode};
@@ -83,38 +95,231 @@ fn add_quality(a: &mut Quality, b: &Quality) {
     a.no_doc_id += b.no_doc_id;
 }
 
+/// One CSV member to convert, in the order the writer must consume it.
+struct Member {
+    zip_path: PathBuf,
+    member: String,
+    /// `<zip name>/<member name>` — the progress-checkpoint key.
+    key: String,
+}
+
+/// A CSV row already decoded and L1-derived by a reader thread.
+struct Parsed {
+    /// 1-based row number inside the member, as the resume checkpoint uses it.
+    row_no: u64,
+    /// Identity key, already falling back to a positional one when the source
+    /// link carries no docId.
+    doc_key: String,
+    case: CaseV2,
+    derived: extract::Derived,
+    /// true when 原始链接 carried no docId and `doc_key` is positional
+    positional: bool,
+}
+
+/// One ordered group of events from a single member. Counters deliberately are
+/// *not* aggregated per chunk: the writer advances its checkpoint row by row, so
+/// a checkpoint must never describe rows it has not replayed yet. Aggregating
+/// here made a resumed run count the rows of a partially processed chunk twice
+/// (measured: +79 rows_seen on an interrupted member).
+#[derive(Default)]
+struct Chunk {
+    events: Vec<Event>,
+}
+
+/// A row, or a row the CSV reader could not decode. Both consume a row number.
+enum Event {
+    Row(Parsed),
+    CsvError { row_no: u64 },
+}
+
+/// Rows per channel message, and how many messages a reader may have in flight.
+/// Together they bound memory: `workers * CHANNEL_CHUNKS * CHUNK_ROWS` rows.
+const CHUNK_ROWS: usize = 256;
+const CHANNEL_CHUNKS: usize = 8;
+
+/// Decode one CSV member (zip inflate + CSV parse + L1 derivation) and stream
+/// the rows to the writer in file order.
+///
+/// Deliberately keyspace-free: duplicate detection and id assignment stay in the
+/// writer, so running several of these in parallel cannot change which row gets
+/// which id. `skip_rows` is the checkpointed row count, so a resumed member
+/// replays nothing.
+fn read_member(
+    zip_path: &Path,
+    member: &str,
+    member_key: &str,
+    skip_rows: u64,
+    tx: &mpsc::SyncSender<Chunk>,
+) {
+    let file = fs::File::open(zip_path).unwrap();
+    let mut archive = zip::ZipArchive::new(file).unwrap();
+    let entry = archive.by_name(member).unwrap();
+    let mut rdr = csv::ReaderBuilder::new()
+        .has_headers(true)
+        .flexible(true)
+        .from_reader(entry);
+
+    let mut chunk = Chunk::default();
+    let mut row: u64 = 0;
+    for record in rdr.deserialize::<CaseV2>() {
+        row += 1;
+        if row <= skip_rows {
+            continue;
+        }
+        match record {
+            Ok(case) => {
+                // Stable identity first: an already-seen docId keeps its original
+                // id and the repeated row is dropped instead of duplicated. Rows
+                // with no usable docId get a positional key (unique per source
+                // row) — fjall rejects empty keys outright.
+                let positional = case.doc_key().is_empty();
+                let doc_key = if positional {
+                    format!("row/{member_key}#{row}")
+                } else {
+                    case.doc_key().to_string()
+                };
+                let derived = extract::derive(&case);
+                chunk.events.push(Event::Row(Parsed {
+                    row_no: row,
+                    doc_key,
+                    case,
+                    derived,
+                    positional,
+                }));
+            }
+            Err(err) => {
+                warn!("{member_key} row {row}: csv error {err}");
+                chunk.events.push(Event::CsvError { row_no: row });
+            }
+        }
+        if chunk.events.len() >= CHUNK_ROWS && tx.send(std::mem::take(&mut chunk)).is_err() {
+            // The writer is gone; no point decompressing the rest.
+            return;
+        }
+    }
+    if !chunk.events.is_empty() {
+        let _ = tx.send(chunk);
+    }
+}
+
 fn main() {
     if std::env::args().any(|a| a == "--help" || a == "-h") {
         eprintln!(
-            "usage: convert_v2 [config.toml]\n\
+            "usage: convert_v2 [config.toml] [--workers=N] [--batch=N]\n\
+             [--wbs-mb=N] [--io-workers=N]\n\
              Converts the raw CSV export into the v2 keyspace (L0 records, L1\n\
              derived records, stable ids, manifest, quality counters). Safe to\n\
-             re-run: progress is checkpointed per CSV member."
+             re-run: progress is checkpointed per CSV member. `--workers` sets how\n\
+             many CSV members are decompressed and derived at once; ids are\n\
+             handed out by a single writer in the original traversal order, so the\n\
+             result is identical to a serial run. `--batch` is the rows per\n\
+             committed batch (= crash-replay unit), `--wbs-mb` the fjall write\n\
+             buffer cap, `--io-workers` the flush/compaction threads.\n\
+             `--compact` merges the LSM trees afterwards (re-running with just\n\
+             `--compact` compacts an already converted keyspace)."
         );
         return;
     }
+
+    let opts = opts();
 
     tracing_subscriber::registry()
         .with(tracing_subscriber::EnvFilter::new("info,fjall=warn"))
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    convert(CONFIG.raw_data_path.as_deref().unwrap(), CONFIG.db.as_str());
+    convert(
+        CONFIG.raw_data_path.as_deref().unwrap(),
+        CONFIG.db.as_str(),
+        &opts,
+    );
 }
 
-fn convert(raw_path: &str, db_path: &str) {
+/// Tuning knobs for a bulk conversion. The defaults are the safe ones; the
+/// flags exist because a full-corpus run costs an hour and the right values
+/// depend on the machine it runs on. None of them change the result.
+struct Opts {
+    /// CSV members decompressed + derived at once
+    workers: usize,
+    /// rows per committed fjall batch — also the crash-replay unit
+    batch_rows: usize,
+    /// fjall write-buffer cap in MB: fewer flushes vs. more RAM
+    wbs_mb: u64,
+    /// fjall flush + compaction threads; `None` keeps the fjall default
+    io_workers: Option<usize>,
+    /// per-partition memtable size in MB for the record partitions
+    memtable_mb: u64,
+    /// fjall journal rotation threshold in MB
+    journal_mb: u64,
+    /// merge the LSM trees once the conversion is done. The bulk-load settings
+    /// are chosen for write throughput and leave the tree shallow but wide:
+    /// the 1.54 GB sample is 7.2 GB on disk right after a run vs 2.2 GB with
+    /// fjall's own settings. A major compaction settles that and pays for the
+    /// writes the bulk settings avoided.
+    compact: bool,
+    /// diagnostic only: plain LSM partitions instead of key-value separation,
+    /// to tell blob-log cost from journal cost. Changes the on-disk layout.
+    diagnostic_no_kv_sep: bool,
+}
+
+fn flag<T: std::str::FromStr>(name: &str) -> Option<T>
+where
+    T::Err: std::fmt::Debug,
+{
+    std::env::args().find_map(|a| {
+        a.strip_prefix(name)
+            .map(|v| v.parse::<T>().unwrap_or_else(|e| panic!("{name}=N: {e:?}")))
+    })
+}
+
+fn opts() -> Opts {
+    Opts {
+        workers: flag("--workers=").unwrap_or_else(|| {
+            std::thread::available_parallelism()
+                .map(|n| n.get().min(8))
+                .unwrap_or(1)
+        }),
+        batch_rows: flag("--batch=").unwrap_or(10_000),
+        wbs_mb: flag("--wbs-mb=").unwrap_or(2_000),
+        memtable_mb: flag("--memtable-mb=").unwrap_or(512),
+        journal_mb: flag("--journal-mb=").unwrap_or(16_000),
+        io_workers: flag("--io-workers=").or_else(|| {
+            // fjall's default is 4 flush + 4 compaction threads, which is what
+            // stalls a bulk load: journal rotation at 512 MB plus 128 MB
+            // memtables cost ~26 s of the 61 s sample run. Measured on the
+            // 1.54 GB sample: 61 s -> 37 s at ~2.5 GB RSS.
+            Some(
+                std::thread::available_parallelism()
+                    .map(|n| n.get().saturating_sub(1).min(12))
+                    .unwrap_or(8),
+            )
+        }),
+        compact: std::env::args().any(|a| a == "--compact"),
+        diagnostic_no_kv_sep: std::env::args().any(|a| a == "--no-kv-sep"),
+    }
+}
+
+fn convert(raw_path: &str, db_path: &str, opts: &Opts) {
     let started = std::time::Instant::now();
 
-    let keyspace = Config::new(db_path)
-        .max_write_buffer_size(512_000_000)
-        .open()
-        .unwrap();
+    let mut config = Config::new(db_path)
+        .max_write_buffer_size(opts.wbs_mb * 1_000_000)
+        .max_journaling_size(opts.journal_mb * 1_000_000);
+    if let Some(n) = opts.io_workers {
+        config = config.flush_workers(n).compaction_workers(n);
+    }
+    let keyspace = config.open().unwrap();
+    let record_opts = if opts.diagnostic_no_kv_sep {
+        PartitionCreateOptions::default()
+    } else {
+        kv_sep_partition_option()
+    };
+    let record_opts = record_opts
+        .max_memtable_size(u32::try_from(opts.memtable_mb * 1_000_000).unwrap_or(u32::MAX));
     let cases = keyspace
-        .open_partition(P_CASES, kv_sep_partition_option())
+        .open_partition(P_CASES, record_opts.clone())
         .unwrap();
-    let fields = keyspace
-        .open_partition(P_FIELDS, kv_sep_partition_option())
-        .unwrap();
+    let fields = keyspace.open_partition(P_FIELDS, record_opts).unwrap();
     let ids = keyspace
         .open_partition(P_IDS, PartitionCreateOptions::default())
         .unwrap();
@@ -154,7 +359,11 @@ fn convert(raw_path: &str, db_path: &str) {
     }
 
     // Deterministic traversal: sorted zip names, sorted member names within each
-    // zip. v1 used whatever order the directory happened to return.
+    // zip. v1 used whatever order the directory happened to return. The plan is
+    // built up front so reader threads can run ahead of the writer while the
+    // writer still consumes members — and rows — in exactly this order, which is
+    // what keeps ids identical to a serial run.
+    let mut plan: Vec<Member> = Vec::new();
     let mut zips: Vec<PathBuf> = fs::read_dir(raw_path)
         .unwrap()
         .filter_map(|e| {
@@ -163,15 +372,10 @@ fn convert(raw_path: &str, db_path: &str) {
         })
         .collect();
     zips.sort();
-    info!("{} zip archives", zips.len());
-
     for zip_path in &zips {
         let zip_name = zip_path.file_name().unwrap().to_string_lossy().to_string();
-        info!("converting {zip_name}");
-
         let file = fs::File::open(zip_path).unwrap();
         let mut archive = zip::ZipArchive::new(file).unwrap();
-
         let mut members: Vec<String> = Vec::new();
         for i in 0..archive.len() {
             let entry = archive.by_index(i).unwrap();
@@ -183,70 +387,129 @@ fn convert(raw_path: &str, db_path: &str) {
             }
         }
         members.sort();
-
         for member in members {
-            let member_key = format!("{zip_name}/{member}");
-            let mut prog = match progress.get(member_key.as_bytes()).unwrap() {
+            let key = format!("{zip_name}/{member}");
+            plan.push(Member {
+                zip_path: zip_path.clone(),
+                member,
+                key,
+            });
+        }
+    }
+    info!(
+        "{} zip archives, {} csv members, {} reader(s), batch {}, {} MB write buffer,          {} MB memtable, {} MB journal, io_workers {:?}",
+        zips.len(),
+        plan.len(),
+        opts.workers,
+        opts.batch_rows,
+        opts.wbs_mb,
+        opts.memtable_mb,
+        opts.journal_mb,
+        opts.io_workers
+    );
+
+    // Sliding window: at most `workers` members are decompressed at a time, each
+    // feeding a bounded channel, so memory stays flat however many members are
+    // left. A reader that dies leaves its channel short; the join below turns
+    // that into a hard stop rather than a silently truncated member.
+    let slots = opts.workers.min(plan.len()).max(1);
+    let mut window: Vec<Option<(mpsc::Receiver<Chunk>, thread::JoinHandle<()>)>> =
+        (0..slots).map(|_| None).collect();
+    let mut next_spawn = 0usize;
+
+    /// Where the single writer thread spends its time. Worth measuring: the
+    /// reader side parallelises for free, the writer side does not.
+    #[derive(Default)]
+    struct Spent {
+        wait: std::time::Duration,
+        dedup: std::time::Duration,
+        insert: std::time::Duration,
+        commit: std::time::Duration,
+    }
+    let mut spent = Spent::default();
+
+    for (i, planned) in plan.iter().enumerate() {
+        while next_spawn < plan.len() && next_spawn < i + slots {
+            let p = &plan[next_spawn];
+            let skip = match progress.get(p.key.as_bytes()).unwrap() {
                 Some(v) => {
-                    bincode::decode_from_slice::<MemberProgress, _>(&v, standard())
+                    bincode::decode_from_slice::<MemberProgress, _>(v.as_ref(), standard())
                         .unwrap()
                         .0
+                        .rows_done
                 }
-                None => MemberProgress::default(),
+                None => 0,
             };
-            let entry = archive.by_name(&member).unwrap();
-            let mut rdr = csv::ReaderBuilder::new()
-                .has_headers(true)
-                .flexible(true)
-                .from_reader(entry);
+            let (tx, rx) = mpsc::sync_channel(CHANNEL_CHUNKS);
+            let (zip_path, member, key) = (p.zip_path.clone(), p.member.clone(), p.key.clone());
+            let handle = thread::spawn(move || read_member(&zip_path, &member, &key, skip, &tx));
+            window[next_spawn % slots] = Some((rx, handle));
+            next_spawn += 1;
+        }
 
-            let mut batch = keyspace.batch();
-            let mut pending: u64 = 0;
-            // Keys inserted into the still-open batch are invisible to `ids.get`,
-            // so duplicates inside a batch window have to be caught here — the
-            // corpus really does contain adjacent identical rows.
-            let mut batch_keys: HashSet<String> = HashSet::new();
-            let mut row: u64 = 0;
+        let member_key = planned.key.clone();
+        let (rx, reader) = window[i % slots].take().unwrap();
+        let mut prog = match progress.get(member_key.as_bytes()).unwrap() {
+            Some(v) => {
+                bincode::decode_from_slice::<MemberProgress, _>(v.as_ref(), standard())
+                    .unwrap()
+                    .0
+            }
+            None => MemberProgress::default(),
+        };
 
-            for record in rdr.deserialize() {
-                row += 1;
-                if row <= prog.rows_done {
-                    continue;
-                }
-                prog.qual.rows_seen += 1;
-                let case: CaseV2 = match record {
-                    Ok(c) => c,
-                    Err(err) => {
-                        warn!("{member_key} row {row}: csv error {err}");
+        let mut batch = keyspace.batch();
+        let mut pending: u64 = 0;
+        // Keys inserted into the still-open batch are invisible to `ids.get`,
+        // so duplicates inside a batch window have to be caught here — the
+        // corpus really does contain adjacent identical rows.
+        let mut batch_keys: HashSet<String> = HashSet::new();
+
+        // Explicit recv loop, so the time spent waiting for the next chunk can
+        // be measured: that share is what the reader threads could win back.
+        let mut rx_iter = rx.into_iter();
+        loop {
+            let t0 = std::time::Instant::now();
+            let Some(chunk) = rx_iter.next() else { break };
+            spent.wait += t0.elapsed();
+
+            for event in chunk.events {
+                let (row_no, doc_key, case, derived, positional) = match event {
+                    Event::CsvError { row_no } => {
+                        prog.rows_done = row_no;
+                        prog.qual.rows_seen += 1;
                         prog.qual.csv_errors += 1;
                         continue;
                     }
+                    Event::Row(parsed) => (
+                        parsed.row_no,
+                        parsed.doc_key,
+                        parsed.case,
+                        parsed.derived,
+                        parsed.positional,
+                    ),
                 };
-
+                // The checkpoint advances over *consumed* rows, not only kept ones,
+                // and the counters advance with it: a row that was already seen
+                // and skipped (duplicate, csv error) must not be replayed and
+                // counted twice after a crash. Every row up to here is either
+                // inserted in this batch or produced no data at all, so the
+                // checkpoint can never run ahead of its rows.
+                prog.rows_done = row_no;
+                prog.qual.rows_seen += 1;
                 prog.qual.rows += 1;
-
-                // Stable identity first: an already-seen docId keeps its original
-                // id and the repeated row is dropped instead of duplicated. Rows
-                // with no usable docId get a positional key (unique per source
-                // row) — fjall rejects empty keys outright.
-                let positional;
-                let doc_key = {
-                    let k = case.doc_key();
-                    if k.is_empty() {
-                        positional = format!("row/{member_key}#{row}");
-                        prog.qual.no_doc_id += 1;
-                        positional.as_str()
-                    } else {
-                        k
-                    }
-                };
-                if ids.get(doc_key.as_bytes()).unwrap().is_some() || batch_keys.contains(doc_key) {
+                if positional {
+                    prog.qual.no_doc_id += 1;
+                }
+                let t0 = std::time::Instant::now();
+                let known = ids.get(doc_key.as_bytes()).unwrap().is_some();
+                spent.dedup += t0.elapsed();
+                if known || batch_keys.contains(&doc_key) {
                     prog.qual.duplicates += 1;
                     continue;
                 }
 
                 // Quality counters describe the documents that are actually kept.
-                let derived = extract::derive(&case);
                 if derived.has_text {
                     prog.qual.text_chars += derived.text_len as u64;
                 } else {
@@ -279,28 +542,29 @@ fn convert(raw_path: &str, db_path: &str) {
                 let id = next_id;
                 next_id += 1;
                 batch.insert(&ids, doc_key.as_bytes(), id.to_be_bytes());
-                batch_keys.insert(doc_key.to_string());
+                batch_keys.insert(doc_key.clone());
 
                 batch.insert(
                     &cases,
                     id.to_be_bytes(),
                     bincode::encode_to_vec(&case, standard()).unwrap(),
                 );
+                let t0 = std::time::Instant::now();
                 batch.insert(
                     &fields,
                     id.to_be_bytes(),
                     bincode::encode_to_vec(&derived, standard()).unwrap(),
                 );
+                spent.insert += t0.elapsed();
 
                 if prog.first_id == 0 {
                     prog.first_id = id;
                 }
                 prog.last_id = id;
-                prog.rows_done = row;
                 pending += 1;
                 prog.qual.kept += 1;
 
-                if pending >= 10_000 {
+                if pending >= opts.batch_rows as u64 {
                     // The checkpoint travels in the same atomic batch as the rows
                     // it describes: a crash replays nothing and loses nothing.
                     batch.insert(
@@ -308,32 +572,40 @@ fn convert(raw_path: &str, db_path: &str) {
                         member_key.as_bytes(),
                         bincode::encode_to_vec(&prog, standard()).unwrap(),
                     );
+                    let t0 = std::time::Instant::now();
                     batch.commit().unwrap();
+                    spent.commit += t0.elapsed();
                     pending = 0;
                     // Committed keys are now visible through `ids.get`.
                     batch_keys.clear();
                     batch = keyspace.batch();
                 }
             }
-
-            // Flush whatever is left, checkpoint included.
-            batch.insert(
-                &progress,
-                member_key.as_bytes(),
-                bincode::encode_to_vec(&prog, standard()).unwrap(),
-            );
-            batch.commit().unwrap();
-
-            info!(
-                "{member_key}: rows {} kept {} dup {} empty_text {} ({}s)",
-                prog.rows_done,
-                prog.qual.kept,
-                prog.qual.duplicates,
-                prog.qual.empty_text,
-                started.elapsed().as_secs()
-            );
         }
-        info!("done {zip_name}");
+
+        // A reader that panicked leaves its channel short: stop here rather than
+        // checkpoint a member that was only half converted. The atomic batches
+        // above mean re-running resumes at the last committed row.
+        if reader.join().is_err() {
+            panic!("reader for {member_key} failed; re-run to resume where it stopped");
+        }
+
+        // Flush whatever is left, checkpoint included.
+        batch.insert(
+            &progress,
+            member_key.as_bytes(),
+            bincode::encode_to_vec(&prog, standard()).unwrap(),
+        );
+        batch.commit().unwrap();
+
+        info!(
+            "{member_key}: rows {} kept {} dup {} empty_text {} ({}s)",
+            prog.rows_done,
+            prog.qual.kept,
+            prog.qual.duplicates,
+            prog.qual.empty_text,
+            started.elapsed().as_secs()
+        );
     }
 
     // Roll the per-member checkpoints up into the report. Reading them back from
@@ -409,6 +681,31 @@ fn convert(raw_path: &str, db_path: &str) {
         total.with_law_ref,
         total.text_chars,
         started.elapsed().as_secs()
+    );
+    if opts.compact {
+        // Runs after everything is written, so the tree ends up as compact as a
+        // run with fjall's own (slow) settings. Re-running with only `--compact`
+        // is fine: the conversion part is a no-op once every member is done.
+        for (name, part) in [
+            ("cases", &cases),
+            ("fields", &fields),
+            ("ids", &ids),
+            ("progress", &progress),
+            ("stats", &stats),
+        ] {
+            let t0 = std::time::Instant::now();
+            part.major_compact().unwrap();
+            info!("major_compact {name}: {:.1}s", t0.elapsed().as_secs_f64());
+        }
+    }
+
+    let total_s = started.elapsed().as_secs_f64();
+    info!(
+        "writer split of {total_s:.1}s: wait_for_reader {:.1} dedup_lookup {:.1} insert {:.1} commit {:.1}",
+        spent.wait.as_secs_f64(),
+        spent.dedup.as_secs_f64(),
+        spent.insert.as_secs_f64(),
+        spent.commit.as_secs_f64()
     );
 }
 

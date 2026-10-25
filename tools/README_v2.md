@@ -10,8 +10,9 @@
 | --- | --- |
 | `src/model.rs` (`CaseV2`) | L0：CSV 15 列逐字保留；`doc_key()` 从 `原始链接` 取 `docId=` |
 | `src/extract.rs` (`Derived`) | L1：日期→天、案号解析、审理程序拆分、法律名抽取、文本长度/指纹 |
-| `src/bin/convert_v2.rs` | CSV(zip) → `fjall_v2`：`cases`/`fields`/`ids`/`progress`/`stats`，按 member 断点续传，docId 去重 |
+| `src/bin/convert_v2.rs` | CSV(zip) → `fjall_v2`：`cases`/`fields`/`ids`/`progress`/`stats`，按 member 断点续传，docId 去重；按 member 并行读（解压+解析+派生），发号/落盘仍单线程按原顺序 |
 | `src/bin/check_v2.rs` | 转换后体检：id 不重复/无空洞、三个分区计数一致、L1 可由 L0 重算、`doc_key` 回指同一 id |
+| `src/bin/compare_v2.rs` | 两个 v2 keyspace 逐条对拍（id、L0、L1、检查点、报表计数），有差异非零退出 |
 | `src/bin/index_v2.rs` | `fjall_v2` → tantivy **schema v2**（v1 字段原样 + `*_s` raw/fast + 数值 fast）；按 id 区间并行读取，`--workers=N` |
 | `src/query.rs` | 过滤参数解析 + `terms` 聚合请求构造 |
 | `controller.rs` | `/api/search`（新增过滤/排序/游标/`group_by`）、新端点 `/api/facets` |
@@ -31,7 +32,7 @@
 ```bash
 ln -sfn ../裁判文书全量数据（已完成）/2013年裁判文书数据.zip sample_data/
 cargo build -r --bins
-target/release/convert_v2 config_v2.toml     # 67s，可重复运行（幂等）
+target/release/convert_v2 config_v2.toml     # 37s（旧参数 67s），可重复运行（幂等）
 target/release/index_v2  config_v2.toml      # 23s，989,517 docs / 260MB
 target/release/check_v2  config_v2.toml      # 体检：8 项 PASS
 target/release/main      config_v2.toml      # :5001
@@ -58,6 +59,8 @@ python3 tools/parity_v1v2.py --v1 http://127.0.0.1:5000 --v2 http://127.0.0.1:50
 rows/kept/dup/empty_text 与上一轮逐字节一致（不重复计数），未完成 member 从
 检查点行继续。发号改成从 `cases` 分区最大 key 推导（`stats/next_id` 只在跑完时写，
 单靠它在崩溃后会从 1 重新发号、覆盖已写入文档——这个坑已经填了）。
+2026-10-25 又修了一条：**未完成 member** 的计数在重放时会重复计入（见下面
+「keyspace 对拍」），修完后续跑与一次跑完的 keyspace 逐字节相同。
 
 ## 全量实测结果（2026-10-24，85,057,901 行 / 434 个 CSV member / 75 min）
 
@@ -144,6 +147,82 @@ CSP 是 `script-src 'none'`，所以整页**没有一行 JS**：筛选表单是 
 用新二进制重启 :5002（v1 样本）后，`/`、`/?search=合同`、`offset=20`、
 注入样本四个页面的 HTML 与旧二进制 `cmp` 全同。
 
+## 转换提速（瓶颈在写入侧，不在读取侧）
+
+先把 convert 拆成读/写两段计时（日志最后一行 `writer split`）：
+
+```
+writer split of 61.7s: wait_for_reader 14.7  dedup_lookup 1.3  insert 0.1  commit 43.6
+```
+
+2013 样本（99.2 万行 / 1.54 GB zip）实测：
+
+| 配置 | 总时长 | 其中 commit | 峰值 RSS |
+| --- | --- | --- | --- |
+| 旧版（单线程读 + fjall 默认写缓冲） | 67 s | – | – |
+| 并行读 8 worker，其余默认 | 64 s | 43.6 s | 1.4 GB |
+| 并行读 1 worker（对照） | 64 s | – | 0.7 GB |
+| 上面 + `--journal-mb=16000` | 53 s | 33.0 s | – |
+| 上面 + `--memtable-mb=512 --wbs-mb=2000 --io-workers=12`（**现为默认**） | **37 s** | 18.1 s | 2.5 GB |
+| 再把读线程加到 16 / memtable 1 GB | 34.7 s | 14.2 s | 5.9 GB |
+
+结论：
+
+* **单靠读取并行不省时间**：1 个读线程和 8 个读线程都是 64 s —— 解压+解析完全
+  躲在 fjall `commit()` 后面。卡住的是写入：默认 512 MB journal 反复轮转、
+  分区 memtable 只有 128 MB、flush/compaction 只有 4 线程。
+* 把这三项调开（已设为默认）**64 s → 37 s（1.7×）**；全量按同比例估计
+  **75 min → ~45 min**（还没实跑全量确认）。
+* 再往上（16 读线程 + memtable 1 GB）只多省 2 s 但 RSS 从 2.5 GB 涨到 5.9 GB，
+  不划算，没设成默认。
+* 参数：`--workers` 同时解压的 CSV member 数；`--batch` 每个提交批的行数
+  （也是崩溃后的重放单位）；`--wbs-mb` 全局写缓冲；`--memtable-mb` 分区
+  memtable（会写进 keyspace 元数据，只影响写入侧）；`--journal-mb` journal
+  轮转阈值（运行期参数，全量建议 ≥16000）；`--io-workers` flush+compaction 线程。
+  小内存机器退回旧行为：`--wbs-mb=512 --memtable-mb=128 --journal-mb=512`。
+* `journal-mb` 会占磁盘：跑的时候 keyspace 目录下最多另有 `journal-mb` 的
+  journal 文件，全量磁盘要留够。
+* 诊断开关 `--no-kv-sep`（cases/fields 不走 KV 分离）只用于定位成本：实测只快
+  ~5%，且会改变落盘布局，正式重建别用。
+
+**代价：写入调优会把 LSM 树摊平摊宽**，同样的样本，跑完时 keyspace 是
+**7.2 GB**（fjall 自己那套慢参数只有 2.2 GB）。收尾加 `--compact`（对五个分区
+做 `major_compact`）就收回来：**7.2 GB → 2.3 GB，只花 3 s**（全量按同比例估计
+几分钟到十几分钟，磁盘峰值要按 2× 预留）。`--compact` 单独跑也行：member 检查点
+都在，转换部分是空转，只对已建好的 keyspace 做合并。
+
+服务端不退化（同一 keyspace 数据逐字节相同，见下）：
+
+| 查询 | 现有 keyspace（:5001） | 快速参数 + `--compact`（:5017） |
+| --- | --- | --- |
+| `合同` size=20（预热后 40 次） | mean 7.0 ms / p50 6.3 / p95 11.6 | mean 7.1 ms / p50 6.7 / p95 12.2 |
+| `sort=id` 前 100 条 | 相同 | 相同（BM25 相关度排序的并列顺序会因段布局不同而不同，这是已知且可接受的） |
+
+**发号不变**：读线程只做解压 / 解析 / 派生；去重判断、发号、提交仍在同一个
+线程里按 `zips.sort()` → `members.sort()` → 文件行序处理，所以并行结果与串行
+逐字节相同（下面的 `compare_v2` 就是用来证明这点的）。
+
+### keyspace 对拍（`compare_v2`）
+
+```bash
+target/release/compare_v2 fjall_v2 fjall_v2_p16              # 逐条比，有差异非零退出
+target/release/compare_v2 A B --ignore-progress-values       # 检查点只比 key
+```
+
+| 对照 | 结果 |
+| --- | --- |
+| 并行读（默认参数） vs 现有样本 keyspace | `cases`/`fields`/`ids` 各 989,517 条逐个相等，`stats` 3/3、`progress` 12/12 相等 |
+| 并行读 + 写入调优（新默认） vs 现有样本 keyspace | 同上，逐条相等 |
+| 崩溃续跑（30 s 时 `kill -9`）vs 一次跑完 | 逐条相等，含 `progress` 与 `stats` |
+
+顺带修掉一个老 bug：检查点原来只推进到"最后一条被保留的行"，而块级计数在整块
+处理之前就先写进检查点，崩溃重放会把同一块里已经看过的行**重复计数**——实测中断
+member 的 `rows`/`rows_seen` 多算 79 行，`stats/total`、`stats/year/2013` 跟着偏。
+现在检查点按行推进、计数与它严格同步。注意数据一直是正确的（三种场景下
+`ids`/`cases`/`fields` 逐字节相同），偏的只是质量报表计数。语义变化：`progress`
+里的 `rows_done` 从"最后一条保留行"变成"最后一条已消费行"，所以跨版本比对时用
+`--ignore-progress-values`。
+
 ## 索引重建（并行读取）
 
 `index_v2` 的瓶颈原来在读取侧：单线程走 `cases`，每篇还要回 `fields` 点查一次
@@ -203,6 +282,9 @@ tantivy 的 terms 聚合是**按段取前 `segment_size` 个词条再合并**，
 | `report_v2_full.py` | 全量 | 5/5（`rows == v1 索引文档数 == 85,057,901`；`kept+dup == rows`；`kept == v2 索引文档数`） |
 | `spot_v2_api.py` :5003 | 全量 API 自洽 | 52/52 |
 | `ui_smoke.py` :5001 / :5003 | 页面级（分面链接、同组多值 OR、chip、分页、导出、游标） | 39/39、39/39：点分面后的总数 == 桶计数（样本精确相等；全量按页面自报的误差上限给容差） |
+| `compare_v2` 并行转换 vs 现有样本 keyspace | 2013 样本 98.95 万篇 | `cases`/`fields`/`ids` 各 989,517 条逐个相等；`stats` 3/3、`progress` 12/12 相等（默认参数与写入调优参数各一次） |
+| `compare_v2` 快速参数 + `--compact` 重建 vs 现有样本 keyspace | 2013 样本 | 逐条相等；`check_v2` 8/8；服务端 `spot_v2_api` 34/34、`ui_smoke` 全过、延迟同档 |
+| `compare_v2` 崩溃续跑 vs 一次跑完 | 30 s 时 `kill -9` 后续跑 | 逐字节相同，含 `progress`/`stats`（修掉重放重复计数之前会偏 79 行） |
 | `cmp_v2.py` 并行重建索引 vs 原索引 | 样本 :5007/:5006 ↔ :5001 指纹、全量 :5007 ↔ :5003 指纹 | 各 32/32：15 个总数、3 组 `sort=id` 命中列表逐个相等、2 次游标遍历计数相等、6 组分面桶 key 序列相同且计数差值 **0**（容差给到 200 都没用上） |
 | v1 页面回归 | :5002 换用新二进制 | `/`、`?search=合同`、`offset=20`、注入样本四页 HTML 与旧二进制 `cmp` 逐字节一致 |
 | `verify_v2.py` :5001 | 2013 样本（扫 CSV 真值） | 43/43 |
