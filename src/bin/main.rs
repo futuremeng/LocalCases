@@ -1,6 +1,7 @@
 use axum::{Router, http::StatusCode, routing::get};
 use cases::{
-    AppState, CONFIG, Tan, api_search, case, help, kv_sep_partition_option, search, style,
+    AppState, CONFIG, Tan, api_facets, api_search, case, help, kv_sep_partition_option, search,
+    style,
 };
 use fjall::Config;
 
@@ -61,6 +62,7 @@ async fn main() {
         .route("/style.css", get(style))
         .route("/help.txt", get(help))
         .route("/api/search", get(api_search))
+        .route("/api/facets", get(api_facets))
         .layer(middleware_stack)
         .with_state(app_state);
 

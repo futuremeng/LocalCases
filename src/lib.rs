@@ -1,7 +1,8 @@
 use bincode::{Decode, Encode};
 pub use config::CONFIG;
-pub use controller::{api_search, case, help, search, style};
+pub use controller::{api_facets, api_search, case, help, search, style};
 use fjall::{KvSeparationOptions, PartitionCreateOptions, PartitionHandle};
+pub use model::CaseV2;
 use scraper::Html;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -13,7 +14,27 @@ use qdrant_client::Qdrant;
 
 mod config;
 mod controller;
+pub mod extract;
+pub mod model;
+pub mod query;
 mod tantivy;
+
+/// Partition names of the v2 keyspace. Kept separate from the v1 `cases`
+/// partition so the deployed service is never touched while v2 is built.
+pub mod v2 {
+    /// id -> `CaseV2` (all 15 raw columns, 全文 verbatim)
+    pub const P_CASES: &str = "cases";
+    /// id -> `extract::Derived` (typed/derived facts)
+    pub const P_FIELDS: &str = "fields";
+    /// doc_key -> id (identity + duplicate detection)
+    pub const P_IDS: &str = "ids";
+    /// "member/<zip>/<csv>" -> progress record, for resumable conversion
+    pub const P_PROGRESS: &str = "progress";
+    /// counters for the data-quality profile report
+    pub const P_STATS: &str = "stats";
+    /// single meta row: schema version, id counter, …
+    pub const P_META: &str = "meta";
+}
 
 #[derive(Clone)]
 pub struct AppState {

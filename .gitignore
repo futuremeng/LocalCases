@@ -1,8 +1,19 @@
 /target
 /search_index
+/search_index_v2
+/search_index_v1sample
 /rocksdb
 裁判文书全量数据（已完成）
 /fjall
+/fjall_v2
+/fjall_v2_s2
+/fjall_v2_full
+/fjall_v1sample
+/search_index_v2_s2
+/search_index_v2_full
+/sample_data
+/sample_data2
+*.log
 .fastembed_cache
 
 /.venv-torrent
