@@ -22,3 +22,8 @@
 /tools/*.log
 __pycache__/
 *.pyc
+
+/search_index_v2_par
+/search_index_v2_par1
+/search_index_v2_par8
+/search_index_v2_full_par

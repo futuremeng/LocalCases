@@ -12,7 +12,7 @@
 | `src/extract.rs` (`Derived`) | L1：日期→天、案号解析、审理程序拆分、法律名抽取、文本长度/指纹 |
 | `src/bin/convert_v2.rs` | CSV(zip) → `fjall_v2`：`cases`/`fields`/`ids`/`progress`/`stats`，按 member 断点续传，docId 去重 |
 | `src/bin/check_v2.rs` | 转换后体检：id 不重复/无空洞、三个分区计数一致、L1 可由 L0 重算、`doc_key` 回指同一 id |
-| `src/bin/index_v2.rs` | `fjall_v2` → tantivy **schema v2**（v1 字段原样 + `*_s` raw/fast + 数值 fast） |
+| `src/bin/index_v2.rs` | `fjall_v2` → tantivy **schema v2**（v1 字段原样 + `*_s` raw/fast + 数值 fast）；按 id 区间并行读取，`--workers=N` |
 | `src/query.rs` | 过滤参数解析 + `terms` 聚合请求构造 |
 | `controller.rs` | `/api/search`（新增过滤/排序/游标/`group_by`）、新端点 `/api/facets` |
 | `config_v2.toml` | 样本环境：`sample_data/`、`fjall_v2`、`search_index_v2`、:5001 |
@@ -24,6 +24,7 @@
 | `tools/parity_v1v2.py` | 同一语料的 v1/v2 关键词对照：总数差必须落在去重额度内，稀有查询逐篇比对命中集合 |
 | `tools/report_v2_full.py` | 全量报表：convert 年度计数 + v1/v2 索引文档数一张表，并断言 `kept+dup == rows == v1 文档数` |
 | `tools/ui_smoke.py` | 页面级冒烟：抓 HTML，把分面链接/条件 chip/分页/导出/游标链接逐个抓回来跟 `/api/search` 对数（点击分面后的总数 == 桶计数） |
+| `tools/cmp_v2.py` | 索引重建对照：先 `--dump` 旧索引的答案指纹，重建后 `--compare` 新索引。总数必须完全相等，`sort=id` 命中列表必须逐个相等；BM25 顺序不比（段布局变了同分文档顺序就会变） |
 
 ## 跑一遍（样本）
 
@@ -143,6 +144,36 @@ CSP 是 `script-src 'none'`，所以整页**没有一行 JS**：筛选表单是 
 用新二进制重启 :5002（v1 样本）后，`/`、`/?search=合同`、`offset=20`、
 注入样本四个页面的 HTML 与旧二进制 `cmp` 全同。
 
+## 索引重建（并行读取）
+
+`index_v2` 的瓶颈原来在读取侧：单线程走 `cases`，每篇还要回 `fields` 点查一次
+（8,491.6 万次点查）。现在按 id 区间切片并行 —— id 是密集无空洞的
+（`check_v2` 断言过），key 是大端 u32，所以按字节切区间就是按 id 切；每个读取
+线程把 `cases` 和 `fields` 两个区间**同步走**（同一 key 顺序），不再点查。
+
+```bash
+target/release/index_v2 config_v2_full.toml --workers=8
+```
+
+实测（8 写线程不变，~1 GiB/线程）：
+
+| 语料 | 1 读取线程 | 8 读取线程 | 文档数 |
+| --- | --- | --- | --- |
+| 2013 样本 | 32 s | **3.8 s** | 989,517 |
+| 全量 | 串行旧版 ≈ 32 min | **6:48** | 84,916,004 |
+
+并行版一次跑完 8,491.6 万篇用 408 s，峰值 RSS 9.3 GB。代价是段更多
+（45 段 vs 16 段），索引 22 GB vs 19 GB，`terms` 聚合的每段预算不变所以 top 桶
+依旧精确（对照见下）。fjall 没有跨进程锁，**同一个 keyspace 不能同时被两个进程
+打开**（各自的后台 compaction 会打架），所以重建对照只能串行做：先给旧索引取
+指纹，停服，重建，再用新索引起服比对。
+
+`search_index_v2_full_par/`（22 GB）就是这次并行重建的结果，已按下面的方法验证
+过；如果决定换用它，把 `config_v2_full.toml` 的 `index_path` 改过去即可，省掉
+一次 32 min 的重建。
+
+
+
 ## 分面（terms 聚合）精度
 
 tantivy 的 terms 聚合是**按段取前 `segment_size` 个词条再合并**，所以天然近似：
@@ -172,6 +203,7 @@ tantivy 的 terms 聚合是**按段取前 `segment_size` 个词条再合并**，
 | `report_v2_full.py` | 全量 | 5/5（`rows == v1 索引文档数 == 85,057,901`；`kept+dup == rows`；`kept == v2 索引文档数`） |
 | `spot_v2_api.py` :5003 | 全量 API 自洽 | 52/52 |
 | `ui_smoke.py` :5001 / :5003 | 页面级（分面链接、同组多值 OR、chip、分页、导出、游标） | 39/39、39/39：点分面后的总数 == 桶计数（样本精确相等；全量按页面自报的误差上限给容差） |
+| `cmp_v2.py` 并行重建索引 vs 原索引 | 样本 :5007/:5006 ↔ :5001 指纹、全量 :5007 ↔ :5003 指纹 | 各 32/32：15 个总数、3 组 `sort=id` 命中列表逐个相等、2 次游标遍历计数相等、6 组分面桶 key 序列相同且计数差值 **0**（容差给到 200 都没用上） |
 | v1 页面回归 | :5002 换用新二进制 | `/`、`?search=合同`、`offset=20`、注入样本四页 HTML 与旧二进制 `cmp` 逐字节一致 |
 | `verify_v2.py` :5001 | 2013 样本（扫 CSV 真值） | 43/43 |
 | `verify_v2.py` :5004 | 2011+2012 样本 | 46/46 |
@@ -181,8 +213,8 @@ v1 线上（:5000）全程未动，`合同` 仍是 37,237,629；v2 是 37,180,42
 
 ## 待办
 
-* 全量并行化：convert ≈ 43 s/GB（95 GB 约 75 min）、index ≈ 32 min（瓶颈是单线程读
-  keyspace，写侧已经 8 线程）；按 zip 分片 + `IndexWriter::merge_indexes` 可以再快几倍；
+* 索引读取侧已并行（见"索引重建"节，全量 32 min → 6:48）。剩下的是 convert：
+  ≈ 43 s/GB（95 GB 约 75 min），按 zip 分片可以再快几倍；
 * `procedure_group` 里出现了 `民事审判`/`行政非诉`/`特别` 这类桶：来源是
   `审理程序` 用两个 token 的情况（规则是"第一个 token 即组"），要不要归一化
   成四大组，等业务侧确认口径；
@@ -214,4 +246,10 @@ v1 线上（:5000）全程未动，`合同` 仍是 37,237,629；v2 是 37,180,42
   `pct()`/`qs()`/`with_value()` 生成；
 * 近似桶渲染成 `123<span class="err">±</span>`，页面级测试若按“数字紧跟
   `</span>`”写正则会漏匹配；跨 `<section>` 用 `.*?` 也会匹配到别的分面组，
-  先按 `id="facet-xxx">…</section>` 取段再解析。
+  先按 `id="facet-xxx">…</section>` 取段再解析；
+* fjall 的 `KvPair` 是 `(key, value)`：写反了就会拿整条记录去 `try_into::<[u8;4]>()`，
+  当场 `TryFromSliceError`（`convert_v2` 用 `keys().next_back()` 取最大 id 也是这个 key）；
+* fjall 没有跨进程锁，同一个 keyspace 被两个进程同时打开时各自的后台 compaction
+  会互相覆盖 —— 索引对照只能"取指纹 → 停服 → 重建 → 比对"，不能并排起两个服务；
+* 指纹存 JSON 时别用 dict：`{2013: n}` 存进去读出来 key 变成 `"2013"`，年份分面
+  立刻假报警（`cmp_v2.py` 因此存 `[key, count]` 列表）。
