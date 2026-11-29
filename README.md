@@ -1,4 +1,8 @@
 # LocalCases
+<!-- repo-class:start -->
+> Repo class: A (public main / dev happens here). Gap vs public face: 0 as of 2026-11-29.
+> Policy: jiulu-knowledge / Strategy / repo-split-convention.md | Public: https://github.com/futuremeng/LocalCases
+<!-- repo-class:end -->
 
 Search your own corpus of Chinese court judgments **offline**. You point it at a
 directory of CSV files, it builds a local library plus a full-text index, and you
