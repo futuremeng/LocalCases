@@ -5,9 +5,12 @@ __pycache__/
 *.toml.bak
 # user data and built libraries never belong in git
 /sample_data/
-# case text that is public at its source but carries personal data never
-# published by that source (see data/README.md): fine to hold, not to ship
-/local_data/
+# 语料已迁至姊妹数据仓 LocalCasesData（同机平级目录，gitea jiulultd/LocalCasesData）：
+# 本仓的 data 与 local_data 都是指向它的软链接，仓内不再存语料本体。
+# data/ 内是随源公开、可直接发布的语料；local_data/ 内是源上公开但带个人信息、
+# 只留本地测试不随代码仓发布的语料（见 ../LocalCasesData/data/README.md）。
+/data
+/local_data
 /fjall*/
 /index*/
 /fjall_sample/

@@ -265,6 +265,13 @@ Three limits worth knowing:
 | `src/bin/check.rs`, `src/bin/compare.rs` | self-verification of a library |
 | `tools/` | verification against the source CSVs, API spot checks, fingerprint comparison, dataset crawl and check, third-party license inventory |
 | `data/` | the datasets this repository ships (guiding cases, Gazette cases, procuratorate cases), each with a manifest that addresses every file by sha256 — line endings are part of what it hashes, so the generators write LF, which is what `.gitattributes` pins the tree to |
+
+> 语料本体已迁至姊妹数据仓 **LocalCasesData**（同机平级目录，gitea 私有远端
+> jiulultd/LocalCasesData）。本仓根下的 `data` 与 `local_data` 不再入库，而是指向
+> 它的软链接（`data -> ../LocalCasesData/data`，`local_data ->
+> ../LocalCasesData/local_data`），`.gitignore` 两者皆不跟踪；克隆本仓后需在旁边
+> 克隆 LocalCasesData，`data/...` 相对路径与工具脚本才可用。收录规则见
+> `data/README.md`。 |
 | `ui/`, `desktop/` | the desktop front-end and Tauri shell |
 
 ## Data, and what you are agreeing to
