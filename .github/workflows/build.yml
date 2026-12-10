@@ -52,13 +52,14 @@ jobs:
       # carries no data: on a dev machine `data`/`local_data` resolve through the
       # symlinks, on a runner neither exists and the probe below finds no corpus.
       # The corpus is the user's own — CI never fetches it — so an absent corpus
-      # skips the dataset, gazette, procuratorate and service checks with its
-      # reason in the log; local verification stays the gate (README).
+      # skips the dataset, gazette, procuratorate, incident and service checks
+      # with its reason in the log; local verification stays the gate (README).
       - name: probe for the corpus (sister data repo, never fetched here)
         id: corpus
         run: |
           if [ -s data/guiding-cases/cases.csv ] && [ -s data/gazette-cases/cases.csv ] \
-             && [ -s data/procuratorate-cases/cases.csv ]; then
+             && [ -s data/procuratorate-cases/cases.csv ] \
+             && [ -s data/liang-jiecai-incident/cases.csv ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
@@ -67,7 +68,7 @@ jobs:
       - name: why the corpus checks did not run
         if: steps.corpus.outputs.present != 'true'
         run: |
-          echo "::notice title=corpus not present::The corpus is the user's own data and this CI never fetches it. On a runner there is no ../LocalCasesData for the data/local_data symlinks to resolve to, so the dataset, gazette, procuratorate and service checks skipped. They ran, and gate, on a dev machine -- see README."
+          echo "::notice title=corpus not present::The corpus is the user's own data and this CI never fetches it. On a runner there is no ../LocalCasesData for the data/local_data symlinks to resolve to, so the dataset, gazette, procuratorate, incident and service checks skipped. They ran, and gate, on a dev machine -- see README."
 
       # rust-version is 1.92 and every runner's stable is newer, so the version is
       # printed rather than pinned: a runner that fell behind the manifest fails in
@@ -170,6 +171,31 @@ jobs:
           ./target/release/index${{ matrix.exe }} work/ci-procuratorate.toml
           ./target/release/check${{ matrix.exe }} work/ci-procuratorate.toml
           python3 tools/check_dataset.py --dir data/procuratorate-cases
+
+      - name: the incident fact file imports and its conflicts survive the round trip
+        # The fourth dataset is the first with no 文书 behind it, so the two
+        # things worth proving here are the ones it is made of: 17 rows sharing
+        # six article URLs import as 17 documents, not 6 with 11 dropped as
+        # duplicates (the 原始链接 fragment is what keeps them distinct), and
+        # the 冲突点 records still carry their claims and resolved:false after
+        # the CSV round trip -- check_dataset re-reads both halves and compares
+        # them cell for cell.
+        if: steps.corpus.outputs.present == 'true'
+        run: |
+          mkdir -p work
+          cat > work/ci-incident.toml <<TOML
+          db = "work/library-incident"
+          index_path = "work/index-incident"
+          addr = "127.0.0.1:5014"
+          index_with_full_text = true
+          raw_data_path = "data/liang-jiecai-incident"
+          TOML
+          ./target/release/convert${{ matrix.exe }} work/ci-incident.toml --compact 2>&1 | tee convert-lji.log
+          # 17 rows in, 17 documents out: the identity is per record, not per article
+          grep -q "rows 17 parsed 17 csv_errors 0 kept 17 dup 0" convert-lji.log
+          ./target/release/index${{ matrix.exe }} work/ci-incident.toml
+          ./target/release/check${{ matrix.exe }} work/ci-incident.toml
+          python3 tools/check_dataset.py --dir data/liang-jiecai-incident
 
       - name: the service answers what the README says it answers
         # needs work/ci.toml, which the import step above builds from the corpus
