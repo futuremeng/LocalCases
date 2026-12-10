@@ -271,7 +271,9 @@ Three limits worth knowing:
 > 它的软链接（`data -> ../LocalCasesData/data`，`local_data ->
 > ../LocalCasesData/local_data`），`.gitignore` 两者皆不跟踪；克隆本仓后需在旁边
 > 克隆 LocalCasesData，`data/...` 相对路径与工具脚本才可用。收录规则见
-> `data/README.md`。 |
+> `data/README.md`。语料是用户自有的，CI 不对外提供也不拉取：runner 上没有
+> 软链目标，GitHub Actions 探测到语料缺席时把三套数据集检查与 service 检查
+> 明确 skip 并在日志写明原因，语料相关校验以本地为门禁。 |
 | `ui/`, `desktop/` | the desktop front-end and Tauri shell |
 
 ## Data, and what you are agreeing to
