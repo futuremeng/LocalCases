@@ -176,7 +176,16 @@ checks.
   the citation and 裁判摘要 ship and the body stays in `local_data/`;
   `data/procuratorate-cases` — the SPP's guiding cases, which name real parties
   in the title and nothing that identifies them to a stranger, so these ship
-  whole too. A user's own judgment corpus is never bundled.
+  whole too. A fourth dataset qualifies on a fourth ground, and the reason is
+  written where the rule is read: `data/liang-jiecai-incident` is an overseas
+  incident fact file (梁杰财案, Brooklyn 2026) assembled from six media articles
+  cross-checked against each other — no 文书 behind it, so it keeps per-record
+  article URLs, runs the same publish gate, and carries a five-state annotation
+  (多源一致/单源确认/多源冲突/转述待核/缺失) that records a source conflict as
+  two claims with `resolved: false` instead of resolving it; 案号, 裁判日期 and
+  法律依据 stay empty because no source publishes any of the three. What the
+  sources published about the victim's family stays in `local_data/`. A user's
+  own judgment corpus is never bundled.
 * A dataset is a build product, never a hand-edited file: a tool under `tools/`
   produces every byte of it from the source site and records, per record, the
   source URL, the fetch time and the hash of the page it was read from.
@@ -211,6 +220,8 @@ checks.
 | `tools/build_gazette_cases.py`, `tools/crawl_procuratorate_cases.py` | written for this project |
 | `data/gazette-cases/`, `local_data/gazette-cases/` | built by that builder from a CC0 compilation of Gazette documents, which are themselves outside copyright (著作权法 第五条); every record keeps the gongbao.court.gov.cn URL it came from |
 | `data/procuratorate-cases/` | built by that crawler from the batch pages on spp.gov.cn; the text is the publisher's, the structure and provenance are this project's |
+| `tools/build_liang_jiecai_incident.py` | written for this project |
+| `data/liang-jiecai-incident/`, `local_data/liang-jiecai-incident/` | built by that generator from a six-article media ledger cross-checked 2026-12-10; no 文书 is quoted, every record keeps the article URL it was read from and its publication timestamp |
 | `src/lib.rs`, `config.rs`, `search.rs`, `api.rs`, `server.rs`, `bin/serve.rs` | reimplemented from this specification |
 | `stopwords.txt`, `ui/`, `desktop/`, this file | written for this project |
 

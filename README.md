@@ -55,15 +55,19 @@ the same records does not move it.
 
 ## Try it without a corpus of your own
 
-Three corpora ship with the repository, each an official document a state organ
-publishes for courts and procuratorates to refer to, each with every published
-section kept separate and every derived column labelled in `manifest.json`:
+Four corpora ship with the repository. Three are official documents a state
+organ publishes for courts and procuratorates to refer to; the fourth is a
+media-assembled incident fact file — an overseas case with no 文书 behind it —
+whose every record keeps the article URL it was cross-checked against. Each
+keeps every published section separate and every derived column labelled in
+`manifest.json`:
 
 | corpus | records | what is filled that the other is not |
 | --- | --- | --- |
 | `data/guiding-cases/` | 279 指导性案例 + 15 发布通知 | 关键词, 裁判要点, 相关法条 |
 | `data/gazette-cases/` | 445 公报裁判文书, 2003–2026 | 法院, 案号, 审理程序 — and 裁判摘要 in place of a 要点 |
 | `data/procuratorate-cases/` | 250 检察指导性案例, 检例第1–261号 | 法律依据 as the publisher itself lists it — the only corpus here where that column is not empty |
+| `data/liang-jiecai-incident/` | 17 事件事实记录（梁杰财案 2026） | 案号, 裁判日期, 法律依据全空——海外少年案无此三样；换来的是 案号 之外独有的 `fact_states` 五态标注与 `claims` 冲突两说并录（`resolved: false`） |
 
 Import either to see the whole pipeline in seconds instead of minutes:
 
@@ -84,10 +88,13 @@ Measured: guiding-cases `rows 279 kept 279 dup 0 no_doc_id 0 empty_text 0 chars
 no_doc_id 0 empty_text 0 chars 148636`, `search=专利` 51 hits and
 `court=最高人民法院赔偿委员会` 9; procuratorate-cases `rows 250 kept 250 dup 0
 no_doc_id 0 empty_text 0 chars 899942`, `search=正当防卫` 5 hits and
-`search=再审抗诉` 7. All three build a library with 0 failures. The tools that
-built them are `tools/crawl_guiding_cases.py`, `tools/build_gazette_cases.py` and
-`tools/crawl_procuratorate_cases.py`; `data/README.md` says what a bundled dataset
-is allowed to be, and what a corpus may therefore not contain.
+`search=再审抗诉` 7; liang-jiecai-incident `rows 17 kept 17 dup 0 no_doc_id 0
+empty_text 0 chars 5266`, `search=气管` 3 hits and `search=致命一击` 3. All four
+build a library with 0 failures. The tools that built them are
+`tools/crawl_guiding_cases.py`, `tools/build_gazette_cases.py`,
+`tools/crawl_procuratorate_cases.py` and
+`tools/build_liang_jiecai_incident.py`; `data/README.md` says what a bundled
+dataset is allowed to be, and what a corpus may therefore not contain.
 
 ## Import format
 
@@ -264,7 +271,7 @@ Three limits worth knowing:
 | `src/bin/index.rs` | library → index |
 | `src/bin/check.rs`, `src/bin/compare.rs` | self-verification of a library |
 | `tools/` | verification against the source CSVs, API spot checks, fingerprint comparison, dataset crawl and check, third-party license inventory |
-| `data/` | the datasets this repository ships (guiding cases, Gazette cases, procuratorate cases), each with a manifest that addresses every file by sha256 — line endings are part of what it hashes, so the generators write LF, which is what `.gitattributes` pins the tree to |
+| `data/` | the datasets this repository ships (guiding cases, Gazette cases, procuratorate cases, and the liang-jiecai incident fact file), each with a manifest that addresses every file by sha256 — line endings are part of what it hashes, so the generators write LF, which is what `.gitattributes` pins the tree to |
 
 > 语料本体已迁至姊妹数据仓 **LocalCasesData**（同机平级目录，gitea 私有远端
 > jiulultd/LocalCasesData）。本仓根下的 `data` 与 `local_data` 不再入库，而是指向
@@ -272,7 +279,7 @@ Three limits worth knowing:
 > ../LocalCasesData/local_data`），`.gitignore` 两者皆不跟踪；克隆本仓后需在旁边
 > 克隆 LocalCasesData，`data/...` 相对路径与工具脚本才可用。收录规则见
 > `data/README.md`。语料是用户自有的，CI 不对外提供也不拉取：runner 上没有
-> 软链目标，GitHub Actions 探测到语料缺席时把三套数据集检查与 service 检查
+> 软链目标，GitHub Actions 探测到语料缺席时把四套数据集检查与 service 检查
 > 明确 skip 并在日志写明原因，语料相关校验以本地为门禁。 |
 | `ui/`, `desktop/` | the desktop front-end and Tauri shell |
 
