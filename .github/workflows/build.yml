@@ -59,7 +59,8 @@ jobs:
         run: |
           if [ -s data/guiding-cases/cases.csv ] && [ -s data/gazette-cases/cases.csv ] \
              && [ -s data/procuratorate-cases/cases.csv ] \
-             && [ -s data/liang-jiecai-incident/cases.csv ]; then
+             && [ -s data/liang-jiecai-incident/cases.csv ] \
+             && [ -s data/gongwang-private-settlement/cases.csv ]; then
             echo "present=true" >> "$GITHUB_OUTPUT"
           else
             echo "present=false" >> "$GITHUB_OUTPUT"
@@ -197,7 +198,27 @@ jobs:
           ./target/release/check${{ matrix.exe }} work/ci-incident.toml
           python3 tools/check_dataset.py --dir data/liang-jiecai-incident
 
-      - name: the service answers what the README says it answers
+      - name: 工亡私了 suite matches its manifest and its own gate
+        # 第四语料：gongwang-private-settlement（工亡私了对照评估），带自己的门禁
+        # tools/check_gongwang_suite.py——折价率可算、金额单位、证据分级、登记册
+        # 分块销项、参数表钉版。参数表 ../OpenLawData 不在 runner 上时它自己打
+        # 印原因并跳过折价率检查；本地全量跑才是门禁（README）。
+        if: steps.corpus.outputs.present == 'true'
+        run: |
+          mkdir -p work
+          cat > work/ci-gongwang.toml <<TOML
+          db = "work/library-gongwang"
+          index_path = "work/index-gongwang"
+          addr = "127.0.0.1:5016"
+          index_with_full_text = true
+          raw_data_path = "data/gongwang-private-settlement"
+          TOML
+          ./target/release/convert${{ matrix.exe }} work/ci-gongwang.toml --compact 2>&1 | tee convert-gw.log
+          grep -q "csv_errors 0" convert-gw.log && grep -q "dup 0" convert-gw.log
+          ./target/release/index${{ matrix.exe }} work/ci-gongwang.toml
+          ./target/release/check${{ matrix.exe }} work/ci-gongwang.toml
+          python3 tools/check_dataset.py --dir data/gongwang-private-settlement
+          python3 tools/check_gongwang_suite.py --dir data/gongwang-private-settlement
         # needs work/ci.toml, which the import step above builds from the corpus
         if: steps.corpus.outputs.present == 'true'
         run: |

@@ -222,6 +222,8 @@ checks.
 | `data/procuratorate-cases/` | built by that crawler from the batch pages on spp.gov.cn; the text is the publisher's, the structure and provenance are this project's |
 | `tools/build_liang_jiecai_incident.py` | written for this project |
 | `data/liang-jiecai-incident/`, `local_data/liang-jiecai-incident/` | built by that generator from a six-article media ledger cross-checked 2026-12-10; no 文书 is quoted, every record keeps the article URL it was read from and its publication timestamp |
+| `tools/build_gongwang_private_settlement.py`, `tools/check_gongwang_suite.py` | written for this project |
+| `data/gongwang-private-settlement/` | built by that generator from its raw/batch-*.json ledger blocks (batch 1, 2026-12-28); the 基线层 holds compute inputs only — the statutory baseline and 折价率 are recomputed from 《工亡待遇参数表》 in the sister OpenLawData repo, whose hash the manifest pins; every field carries an S1–S4 evidence grade, every record its 出处 and 采集日期 |
 | `src/lib.rs`, `config.rs`, `search.rs`, `api.rs`, `server.rs`, `bin/serve.rs` | reimplemented from this specification |
 | `stopwords.txt`, `ui/`, `desktop/`, this file | written for this project |
 
