@@ -30,7 +30,18 @@ PAT_REV = re.compile("撤销|显失公平|重大误解|确认.*无效|无效")
 PAT_XIEYI = re.compile("协议|和解|私了")
 PAT_GAP = re.compile("差额|补足|赔偿标准")
 
-QUERIES = ["工亡", "亡", "因工 死亡", "非因工 死亡"]
+# 工亡/因工死亡 as substrings; jieba fuses neighbouring chars into one token
+# (其工亡, 工亡待遇, 死亡的 …) so plain 工亡 / 因工 死亡 miss them — the 2013
+# spot-check against batch 6 caught that. Compound + plain forms together are
+# what makes the candidate set a superset of collect.py's regex on 全文.
+QUERIES = [
+    "工亡", "其工亡", "亡",
+    "因工 死亡", "非因工 死亡", "因工死亡", "非因工死亡",
+    "工亡待遇", "工亡补助金", "工亡赔偿", "工亡事故", "工亡费", "工亡者", "工亡后",
+    # fused forms jieba produces around names and suffixes (亡补助金, 因工死亡后 …)
+    "亡补助金", "亡后", "亡待遇", "亡事故", "亡赔偿", "亡者", "亡费",
+    "因工死亡的", "因工死亡后", "因工死亡补助金", "因工死亡待遇", "因工死亡职工",
+]
 
 # raw CSV column order as collect.py saw it (header from the zip CSVs)
 COLS = ["案号", "案件名称", "案件类型", "文书类型", "裁判日期", "公开日期",
