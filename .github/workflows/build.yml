@@ -219,6 +219,8 @@ jobs:
           ./target/release/check${{ matrix.exe }} work/ci-gongwang.toml
           python3 tools/check_dataset.py --dir data/gongwang-private-settlement
           python3 tools/check_gongwang_suite.py --dir data/gongwang-private-settlement
+
+      - name: the service answers what the README says it answers
         # needs work/ci.toml, which the import step above builds from the corpus
         if: steps.corpus.outputs.present == 'true'
         run: |
