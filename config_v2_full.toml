@@ -1,10 +1,12 @@
 # v2 full-corpus config: 37 zip archives (1985-2021, 95 GB) -> own keyspace + index.
 # Never touches the deployed v1 pipeline (config.toml -> fjall/ + search_index/, :5000).
 db = "fjall_v2_full"
-index_path = "search_index_v2_full"
-# full_text is stored in the keyspace, not the index (same choice as v1):
-# storing it in the index too would add ~145 GB for no query benefit.
-index_with_full_text = false
+index_path = "search_index_v2_full_ft"
+# 2026-12: 全文进索引。search_index_v2_full_ft (142G, index_v2 +
+# config_v2_full_ft.toml, index_with_full_text=true)；全文原文仍在
+# keyspace 里逐件取出，索引里只有词项。旧的 search_index_v2_full
+# (19G, 元数据 only) 保留在盘上未删。
+index_with_full_text = true
 index_schema_version = 2
 addr = "127.0.0.1:5003"
 export_limit = 10000

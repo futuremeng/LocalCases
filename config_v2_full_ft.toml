@@ -1,0 +1,17 @@
+# v2 full-corpus config, full-text variant: same keyspace (fjall_v2_full), but the
+# tantivy index tokenizes 全文 too, so keyword search covers judgment bodies.
+# Built once by index_v2; main serves it after the index_path swap in
+# config_v2_full.toml. index_with_full_text=true also widens the query parser default
+# fields (src/tantivy.rs), so :5003 must serve with this flag too.
+db = "fjall_v2_full"
+index_path = "search_index_v2_full_ft"
+index_with_full_text = true
+index_schema_version = 2
+addr = "127.0.0.1:5004"
+export_limit = 10000
+max_results = 50000
+
+raw_data_path = "/mnt/data/github/cases/裁判文书全量数据（已完成）"
+
+page_facets = ["court", "year", "case_type", "procedure_group"]
+page_facet_size = 8
