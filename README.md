@@ -68,7 +68,7 @@ keeps every published section separate and every derived column labelled in
 | `data/gazette-cases/` | 445 公报裁判文书, 2003–2026 | 法院, 案号, 审理程序 — and 裁判摘要 in place of a 要点 |
 | `data/procuratorate-cases/` | 250 检察指导性案例, 检例第1–261号 | 法律依据 as the publisher itself lists it — the only corpus here where that column is not empty |
 | `data/liang-jiecai-incident/` | 17 事件事实记录（梁杰财案 2026） | 案号, 裁判日期, 法律依据全空——海外少年案无此三样；换来的是 案号 之外独有的 `fact_states` 五态标注与 `claims` 冲突两说并录（`resolved: false`） |
-| `data/gongwang-private-settlement/` | 工亡私了对照评估语料（2026 首批 15 件） | 四层字段（事实/协议/基线/路线）＋逐字段 S1–S4 证据分级；基线层只存计算输入，法定基线与折价率由 OpenLawData 参数表确定性重算，采不到的字段记 `unknown` 不强判 |
+| `data/gongwang-private-settlement/` | 工亡私了对照评估语料（2026 首批 15 件＋田野批 5 试填 1 件） | 四层字段（事实/协议/基线/路线）＋逐字段 S1–S4 证据分级；基线层只存计算输入，法定基线与折价率由 OpenLawData 参数表确定性重算，采不到的字段记 `unknown` 不强判；田野批 5 起 S3 口述件对象化（采集日期＋采集人角色），口述与公文冲突双记不覆盖——模板与规范见 `docs/gongwang-fieldwork/` |
 
 Import either to see the whole pipeline in seconds instead of minutes:
 

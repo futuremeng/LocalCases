@@ -223,7 +223,8 @@ checks.
 | `tools/build_liang_jiecai_incident.py` | written for this project |
 | `data/liang-jiecai-incident/`, `local_data/liang-jiecai-incident/` | built by that generator from a six-article media ledger cross-checked 2026-12-10; no 文书 is quoted, every record keeps the article URL it was read from and its publication timestamp |
 | `tools/build_gongwang_private_settlement.py`, `tools/check_gongwang_suite.py` | written for this project |
-| `data/gongwang-private-settlement/` | built by that generator from its raw/batch-*.json ledger blocks (batch 1, 2026-12-28); the 基线层 holds compute inputs only — the statutory baseline and 折价率 are recomputed from 《工亡待遇参数表》 in the sister OpenLawData repo, whose hash the manifest pins; every field carries an S1–S4 evidence grade, every record its 出处 and 采集日期 |
+| `docs/gongwang-fieldwork/语料模板.md`, `docs/gongwang-fieldwork/采集规范.md` | written for this project — 田野采集扩展（batch-5 起）：S3 口述件对象化、双记不覆盖、元纪律延伸 |
+| `data/gongwang-private-settlement/` | built by that generator from its raw/batch-*.json ledger blocks (batch 1, 2026-12-28; 田野批 5 试填样例 2026-12-29); the 基线层 holds compute inputs only — the statutory baseline and 折价率 are recomputed from 《工亡待遇参数表》 in the sister OpenLawData repo, whose hash the manifest pins; every field carries an S1–S4 evidence grade, every record its 出处 and 采集日期 |
 | `src/lib.rs`, `config.rs`, `search.rs`, `api.rs`, `server.rs`, `bin/serve.rs` | reimplemented from this specification |
 | `stopwords.txt`, `ui/`, `desktop/`, this file | written for this project |
 

@@ -21,6 +21,18 @@ S3 访谈口述 → S4 推断. 采不到的字段标 "unknown" 不硬判——un
 分级（分级是给采到了的字段背书用的）。Every record carries its 出处（URL/文号）
 and 采集日期.
 
+田野扩展（batch-5 起，模板见 docs/gongwang-fieldwork/语料模板.md）:
+
+* S3 口述件: evidence 条目是**对象**而非裸字符串——{"分级":"S3",
+  "采集日期":"YYYY-MM-DD","采集人角色":"家属|律师|调解员|工友|…",
+  "渠道":…,"口述摘要":…}. S1/S2 与历史 S4 允许裸字符串（批 1 遗留）；
+  S4 对象化时须带「推断依据」；
+* 双记不覆盖: 口述与 S1/S2 字段冲突时不删公文值，另立 `<字段>_口述` 字段
+  （同层、同前缀），evidence 对象带「与既有字段」「冲突注记」——冲突必带注记，
+  公文值原样保留；
+* 金额纪律延伸到口述: `<金额字段>_口述` 一律整数元，口述文本里的万元
+  照记前先换算成元（模板规则），校验与批 1 同一条款.
+
 Input is `raw/batch-*.json` under the suite directory — one file per 采集批次,
 which is also how 登记册 (ledger.json) is block-checked-off. The generator:
 
@@ -54,8 +66,11 @@ CSV_COLUMNS = [
 SECTION_ORDER = ["事实层", "协议层", "基线层", "路线层", "来源"]
 GRADES = {"S1", "S2", "S3", "S4"}
 UNKNOWN = "unknown"
+ORAL_SUFFIX = "_口述"
+RELATIONS = {"冲突", "补充", "印证"}
 MONEY_KEY_RE = re.compile(r"(金额|损失|补助金|工资|收入)$")
 WAN_RE = re.compile(r"\d+(?:\.\d+)?\s*万")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 failures = []
 
@@ -168,17 +183,55 @@ def validate_record(rec, params):
         return
     ev = rec.get("evidence") or {}
     for layer in SECTION_ORDER[:4]:
-        for field, value in layers[layer].items():
+        fields_map = layers[layer]
+        for field, value in fields_map.items():
             key = "%s.%s" % (layer, field)
+            entry = ev.get(key)
+            meta = entry if isinstance(entry, dict) else None
+            grade = entry.get("分级") if meta else entry
             if value == UNKNOWN:
                 if key in ev:
-                    fail("%s: %s 是 unknown 却带了分级 %s" % (rid, key, ev[key]))
+                    fail("%s: %s 是 unknown 却带了分级 %s" % (rid, key, entry))
                 continue
-            grade = ev.get(key)
             if grade not in GRADES:
                 fail("%s: 字段 %s 采到了值却没有 S1–S4 分级" % (rid, key))
-            if MONEY_KEY_RE.search(field) and value != UNKNOWN \
-                    and not field.endswith("备注") \
+                continue
+            # 田野扩展：S3 口述件必须对象化，带采集日期与采集人角色
+            if grade == "S3":
+                if meta is None:
+                    fail("%s: %s 是 S3 口述件，分级必须是对象（采集日期＋"
+                         "采集人角色＋口述摘要缺一不可）" % (rid, key))
+                else:
+                    if not DATE_RE.match(str(meta.get("采集日期") or "")):
+                        fail("%s: %s 口述件缺采集日期（YYYY-MM-DD）" % (rid, key))
+                    if not str(meta.get("采集人角色") or "").strip():
+                        fail("%s: %s 口述件缺采集人角色" % (rid, key))
+                    if not str(meta.get("口述摘要") or "").strip():
+                        fail("%s: %s 口述件缺口述摘要（原文摘录或转述依据）"
+                             % (rid, key))
+            if grade == "S4" and meta \
+                    and not str(meta.get("推断依据") or "").strip():
+                fail("%s: %s 推断（S4 对象化）缺推断依据" % (rid, key))
+            # 双记纪律：关系合法；冲突必带注记；_口述 字段须有同层基础字段
+            rel = (meta or {}).get("与既有字段")
+            if rel is not None and rel not in RELATIONS:
+                fail("%s: %s 与既有字段关系 %r 不在 %s" % (rid, key, rel,
+                                                           sorted(RELATIONS)))
+            if rel == "冲突" and not str((meta or {}).get("冲突注记") or "").strip():
+                fail("%s: %s 标了冲突却没有冲突注记（双记不覆盖，注记须写清"
+                     "两说各自出处）" % (rid, key))
+            if field.endswith(ORAL_SUFFIX):
+                base = field[:-len(ORAL_SUFFIX)]
+                if base not in fields_map:
+                    fail("%s: %s 口述双记字段没有同层基础字段 %s（公文值应在，"
+                         "不覆盖才谈得上双记）" % (rid, key, base))
+                if grade != "S3":
+                    fail("%s: %s 口述双记字段须是 S3（收到 %s）" % (rid, key, grade))
+            # 金额纪律：_口述 不豁免整数元；万元照记前换算
+            money_base = field[:-len(ORAL_SUFFIX)] \
+                if field.endswith(ORAL_SUFFIX) else field
+            if MONEY_KEY_RE.search(money_base) and value != UNKNOWN \
+                    and not money_base.endswith("备注") \
                     and not isinstance(value, int):
                 fail("%s: 金额字段 %s 必须是整数元（收到 %r）" % (rid, key, value))
             if isinstance(value, str) and WAN_RE.search(value) and \
@@ -205,8 +258,15 @@ def render_layer(layer, fields, evidence):
     lines = []
     for field, value in fields.items():
         key = "%s.%s" % (layer, field)
-        grade = evidence.get(key)
-        suffix = "（%s）" % grade if grade else ""
+        entry = evidence.get(key)
+        if isinstance(entry, dict):
+            bits = [str(entry.get("分级") or "")]
+            for k in ("采集日期", "采集人角色", "与既有字段"):
+                if entry.get(k):
+                    bits.append(str(entry[k]))
+            suffix = "（%s）" % " · ".join(b for b in bits if b)
+        else:
+            suffix = "（%s）" % entry if entry else ""
         if isinstance(value, int):
             text = "%d 元" % value
         elif value == UNKNOWN:
@@ -460,9 +520,20 @@ def main():
     grades = {}
     unknown = {n: 0 for n in SECTION_ORDER[:4]}
     fields = {n: 0 for n in SECTION_ORDER[:4]}
+    oral = conflicts = 0
+    roles = {}
     for r in out_records:
-        for g in r["evidence"].values():
+        for key, e in r["evidence"].items():
+            g = e.get("分级") if isinstance(e, dict) else e
             grades[g] = grades.get(g, 0) + 1
+            if isinstance(e, dict):
+                if g == "S3":
+                    oral += 1
+                    role = str(e.get("采集人角色") or "").strip()
+                    if role:
+                        roles[role] = roles.get(role, 0) + 1
+                if e.get("与既有字段") == "冲突" and str(e.get("冲突注记") or "").strip():
+                    conflicts += 1
         for layer in SECTION_ORDER[:4]:
             for v in r["layers"][layer].values():
                 fields[layer] += 1
@@ -473,6 +544,10 @@ def main():
     for b, v in sorted(by_batch.items()):
         print("  批次 %s: %d 件" % (b, len(v)))
     print("  证据分级: %s" % json.dumps(grades, ensure_ascii=False, sort_keys=True))
+    print("  口述件（S3 对象）: %d  冲突注记: %d" % (oral, conflicts))
+    if roles:
+        print("  采集人角色分布: %s" % json.dumps(roles, ensure_ascii=False,
+                                                  sort_keys=True))
     print("  unknown 比例: %s" % json.dumps(
         {n: "%d/%d" % (unknown[n], fields[n]) for n in SECTION_ORDER[:4]},
         ensure_ascii=False))
