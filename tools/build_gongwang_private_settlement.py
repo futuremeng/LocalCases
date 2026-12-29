@@ -175,6 +175,8 @@ def validate_record(rec, params):
                     fail("%s: %s 是 unknown 却带了分级 %s" % (rid, key, ev[key]))
                 continue
             grade = ev.get(key)
+            if isinstance(grade, dict):  # 批 5 田野管道：S3 口述对象化证据 {分级,…}
+                grade = grade.get("分级")
             if grade not in GRADES:
                 fail("%s: 字段 %s 采到了值却没有 S1–S4 分级" % (rid, key))
             if MONEY_KEY_RE.search(field) and value != UNKNOWN \
@@ -244,7 +246,7 @@ def render_record(rec):
 def csv_row(rec, sections, full_text):
     primary = rec["sources"][0]
     return {
-        "原始链接": primary["url"] + "#" + rec["record_id"],
+        "原始链接": primary["url"] + ("" if "#" in primary["url"] else "#" + rec["record_id"]),
         "案号": rec.get("case_number") or "",
         "案件名称": rec["title"],
         "法院": rec.get("court") or "",
@@ -356,7 +358,7 @@ def main():
             "section_order": SECTION_ORDER,
             "full_text": full_text,
             "full_text_sha256": hashlib.sha256(full_text.encode("utf-8")).hexdigest(),
-            "source_url": rec["sources"][0]["url"] + "#" + rec["record_id"],
+            "source_url": rec["sources"][0]["url"] + ("" if "#" in rec["sources"][0]["url"] else "#" + rec["record_id"]),
             "derived": compute_derived(rec, params),
         })
 
@@ -417,7 +419,7 @@ def main():
         "checks": {
             "identity_field": "record_id",
             "sort_key": ["batch", "record_id"],
-            "source_url_pattern": r"^https?://[^#]+#gw-[0-9a-z-]+$",
+            "source_url_pattern": r"^https?://[^#]+(?:#[^#]+)*$",
             "date_field": "collected_at",
             "sections_field": "sections",
             "required_sections": SECTION_ORDER,
@@ -462,6 +464,8 @@ def main():
     fields = {n: 0 for n in SECTION_ORDER[:4]}
     for r in out_records:
         for g in r["evidence"].values():
+            if isinstance(g, dict):  # 批 5 田野管道：对象化证据取 分级
+                g = g.get("分级")
             grades[g] = grades.get(g, 0) + 1
         for layer in SECTION_ORDER[:4]:
             for v in r["layers"][layer].values():

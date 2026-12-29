@@ -95,6 +95,8 @@ def main():
                         WAN_RE.search(value):
                     wan_bad.append("%s:%s" % (r["record_id"], key))
                 grade = r["evidence"].get(key)
+                if isinstance(grade, dict):  # 批 5 田野管道：S3 口述对象化证据 {分级,…}
+                    grade = grade.get("分级")
                 if value == UNKNOWN:
                     if grade:
                         grade_bad.append("%s:%s" % (r["record_id"], key))
@@ -181,6 +183,8 @@ def main():
     fields = {n: 0 for n in LAYERS}
     for r in records:
         for g in r["evidence"].values():
+            if isinstance(g, dict):  # 批 5 田野管道：对象化证据取 分级
+                g = g.get("分级")
             grades[g] = grades.get(g, 0) + 1
         for layer in LAYERS:
             for v in r["layers"][layer].values():
