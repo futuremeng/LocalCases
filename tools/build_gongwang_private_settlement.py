@@ -233,7 +233,9 @@ def render_record(rec):
         bits = [s.get("outlet", ""), s.get("kind", "")]
         if s.get("published"):
             bits.append(s["published"])
-        bits.append(s["url"])
+        # URL 不入全文：来源行只留 outlet/文号/采集日，URL 在 原始链接 列与
+        # sources[] 里留证——docId 十六进制的 11 位数字串会撞 check_dataset 的
+        # 手机号门禁（(?<!\d)1[3-9]\d{9}(?!\d)），全文是发布面，不带它。
         if s.get("文号"):
             bits.append("文号 %s" % s["文号"])
         bits.append("采集于 %s" % rec["collected_at"])
