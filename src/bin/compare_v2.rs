@@ -7,8 +7,8 @@
 //!
 //!   usage: compare_v2 <keyspace A> <keyspace B>
 
-use localcases::v2::*;
 use fjall::Config;
+use localcases::v2::*;
 use std::process::exit;
 use tracing::{error, info};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};

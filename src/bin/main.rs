@@ -1,8 +1,7 @@
 use axum::{Router, http::StatusCode, routing::get};
 use localcases::{
-    ServiceState as AppState,
-    CONFIG, Tan, api_facets, api_search, case, help, kv_sep_partition_option, search,
-    style,
+    CONFIG, ServiceState as AppState, Tan, api_facets, api_search, case, help,
+    kv_sep_partition_option, search, style,
 };
 
 use fjall::Config;

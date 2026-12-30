@@ -36,7 +36,7 @@ use qdrant_client::{
 pub use crate::query::SearchParams as QuerySearch;
 
 use crate::query::{SearchParams, Sort, aggs_json};
-use crate::{ServiceState as AppState, CONFIG, Case, CaseV2};
+use crate::{CONFIG, Case, CaseV2, ServiceState as AppState};
 
 static EXPORT_LIMIT: LazyLock<usize> = LazyLock::new(|| CONFIG.export_limit.unwrap_or(10000));
 static MAX_RESULTS: LazyLock<usize> = LazyLock::new(|| CONFIG.max_results.unwrap_or(50000));

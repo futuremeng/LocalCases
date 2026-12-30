@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 
 use bincode::config::standard;
 use bincode::{Decode, Encode};
-use localcases::v2::{P_PROGRESS, P_STATS};
-use localcases::CONFIG;
 use fjall::Config;
+use localcases::CONFIG;
+use localcases::v2::{P_PROGRESS, P_STATS};
 
 /// Mirrors `convert_v2::MemberProgress` — bincode field order must match.
 #[derive(Debug, Clone, Default, Encode, Decode)]
@@ -104,10 +104,15 @@ fn plan(raw_path: &Path) -> Vec<Member> {
 
 fn main() {
     let json = std::env::args().any(|a| a == "--json");
-    let raw_path = CONFIG.raw_data_path.as_deref().expect("raw_data_path in config");
+    let raw_path = CONFIG
+        .raw_data_path
+        .as_deref()
+        .expect("raw_data_path in config");
     let progress_keys = {
         let keyspace = Config::new(CONFIG.db.as_str()).open().unwrap();
-        let progress = keyspace.open_partition(P_PROGRESS, Default::default()).unwrap();
+        let progress = keyspace
+            .open_partition(P_PROGRESS, Default::default())
+            .unwrap();
         let mut map = std::collections::BTreeMap::new();
         for kv in progress.iter() {
             let (k, v) = kv.unwrap();
@@ -169,7 +174,11 @@ fn main() {
                     println!(
                         "MEMBER {} {}",
                         m.key,
-                        if other.is_some() { "no-rows" } else { "MISSING" }
+                        if other.is_some() {
+                            "no-rows"
+                        } else {
+                            "MISSING"
+                        }
                     );
                 }
                 missing.push(m);
@@ -226,6 +235,9 @@ fn main() {
     if total_kept + total_dup == 85_057_901 && missing.is_empty() {
         println!("VERDICT: ingest complete — kept+dup == 85057901 v1 rows, no member missing");
     } else {
-        println!("VERDICT: INCOMPLETE — expected kept+dup == 85057901, {} members missing", missing.len());
+        println!(
+            "VERDICT: INCOMPLETE — expected kept+dup == 85057901, {} members missing",
+            missing.len()
+        );
     }
 }

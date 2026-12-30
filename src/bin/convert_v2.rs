@@ -31,10 +31,10 @@ use std::thread;
 
 use bincode::config::standard;
 use bincode::{Decode, Encode};
+use fjall::{Config, PartitionCreateOptions};
 use localcases::extract;
 use localcases::v2::*;
 use localcases::{CONFIG, CaseV2, kv_sep_partition_option};
-use fjall::{Config, PartitionCreateOptions};
 use tracing::{info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
