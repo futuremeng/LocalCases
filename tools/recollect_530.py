@@ -95,7 +95,7 @@ V2_INDUSTRY_RULES = [
 
 def money_yuan(num_str, unit):
     n = float(num_str.replace(",", "").replace("，", ""))
-    if unit == "万":
+    if unit and unit.startswith("万"):
         n *= 10000
     return int(round(n))
 
@@ -105,12 +105,12 @@ def extract_amount(full_text):
     # First: amount near 协议/补偿/支付 keywords
     for m in RE_AMOUNT.finditer(full_text):
         y = money_yuan(m.group(1), m.group(2))
-        if 0 < y <= 5000000:
+        if 0 < y <= 10000000:
             return y, m.group(0)[:60]
     # Reverse: amount then keyword
     for m in RE_AMOUNT_REV.finditer(full_text):
         y = money_yuan(m.group(1), m.group(2))
-        if 0 < y <= 5000000:
+        if 0 < y <= 10000000:
             return y, m.group(0)[:60]
     return None, None
 
