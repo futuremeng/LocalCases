@@ -774,34 +774,45 @@ def main():
                         parts += 1
             return total, parts
 
-        # 经公/不经公 split——分臂判据（item 530 协调者裁定 2026-12-31）：
-        # 有案号 或 标题/全文含 判决书/裁定书 → 经公臂（进过公的文书件）；
-        # 纯调解协议/田野件/无案号无文书 → 不经公臂。
+        # 三档分臂（item 530 协调者 2026-12-31 裁定 v2，与生成器 classify_arm 同判据）：
+        # 经公 = 有案号 或 标题/全文含 判决书/裁定书（进过公的文书件）；
+        # 进公无文书 = 无案号无判决书文书、但程序载明 复议/诉讼/检察监督 等
+        #            （进过公但文书未进数据库，判据边界件单列不硬塞两臂）；
+        # 不经公 = 纯私了/调解/田野/事故报告。
         # 旧判据「审级 ∈ {仲裁, unknown} 归不经公」是误判：批 6 全部是从
         # 裁判文书网采的判决书/裁定书，审级字段缺失而已，语义上就是经公件。
         WENSHU_RX = re.compile(r"判决书|裁定书")
+        JGG_PROC_RX = re.compile(r"复议|诉讼|检察监督|一审|二审|再审|抗诉")
         jing_gong_recs = []
+        jgg_wenshu_recs = []
         bu_jing_gong_recs = []
         all_recs = existing_records + [
             dict(r, batch="batch-7-recollect", provenance="重采")
             for r in batch7_records
         ]
 
-        def is_jing_gong(rec):
+        def classify_arm(rec):
             if (rec.get("case_number") or "").strip():
-                return True
+                return "经公"
             hay = (rec.get("title") or "") + "\n" + (
                 rec.get("full_text") or rec.get("全文") or "")
-            return bool(WENSHU_RX.search(hay))
+            if WENSHU_RX.search(hay):
+                return "经公"
+            if JGG_PROC_RX.search(rec.get("procedure") or ""):
+                return "进公无文书"
+            return "不经公"
 
         for rec in all_recs:
-            if is_jing_gong(rec):
+            arm = classify_arm(rec)
+            if arm == "经公":
                 jing_gong_recs.append(rec)
+            elif arm == "进公无文书":
+                jgg_wenshu_recs.append(rec)
             else:
                 bu_jing_gong_recs.append(rec)
 
-        print("经公: %d 件, 不经公: %d 件" % (
-            len(jing_gong_recs), len(bu_jing_gong_recs)))
+        print("经公: %d 件, 不经公: %d 件, 进公无文书: %d 件" % (
+            len(jing_gong_recs), len(bu_jing_gong_recs), len(jgg_wenshu_recs)))
 
         # 两臂复算汇总（落盘进 report）：可算 = 实赔为 int 且基线可算
         def _arm_stat(recs):
@@ -822,33 +833,38 @@ def main():
                     "均值": round(sum(s) / n, 4), "中位": round(med, 4)}
 
         arm_summary = {
-            "分臂判据": "有案号 或 标题/全文含 判决书/裁定书 → 经公臂（进过公的文书件）；"
-                        "纯调解协议/田野件/无案号无文书 → 不经公臂。"
-                        "审级 unknown 只影响审级分组，不再决定分臂。"
-                        "（item 530 协调者 2026-12-31 裁定，取代旧判据「审级 ∈ {仲裁, unknown} 归不经公」）",
+            "分臂判据": "三档（item 530 协调者 2026-12-31 裁定 v2，生成器 classify_arm 可重放）："
+                        "经公 = 有案号 或 标题/全文含 判决书/裁定书（进过公的文书件）；"
+                        "进公无文书 = 无案号无判决书文书但程序载明 复议/诉讼/检察监督 等"
+                        "（进过公但文书未进数据库，边界件单列）；"
+                        "不经公 = 纯私了/调解/田野/事故报告（不成文未进文书网）。"
+                        "审级 unknown 只影响审级分组，不决定分臂。",
+            "分臂判据版本": "v2-20261231-文书件三档",
             "经公": _arm_stat(jing_gong_recs),
             "不经公": _arm_stat(bu_jing_gong_recs),
+            "进公无文书": _arm_stat(jgg_wenshu_recs),
             "批6分臂": {
                 "经公": _arm_stat([r for r in all_recs
-                                if r.get("batch") == "batch-6-wenshu-local" and is_jing_gong(r)]),
+                                if r.get("batch") == "batch-6-wenshu-local"
+                                and classify_arm(r) == "经公"]),
                 "不经公": _arm_stat([r for r in all_recs
-                                  if r.get("batch") == "batch-6-wenshu-local" and not is_jing_gong(r)]),
+                                  if r.get("batch") == "batch-6-wenshu-local"
+                                  and classify_arm(r) != "经公"]),
             },
             "不经公来源": dict(sorted(
                 defaultdict(int, {b: sum(1 for r in bu_jing_gong_recs
                                          if r.get("batch") == b) for b in
                                   {r.get("batch") for r in bu_jing_gong_recs}}).items())),
         }
-        # 不经公 灰区标注：批 3 的检例件程序载明进过公但无案号无判决书文书，
-        # 按字面判据归不经公；若认可「程序载明进公」也算经公，不经公可算降为 7 件
-        _gray = [r["record_id"] for r in bu_jing_gong_recs
-                 if r.get("batch") == "batch-3-judicial"]
-        if _gray:
-            arm_summary["不经公灰区"] = {
-                "件": _gray,
-                "说明": "批 3 无案号无判决书文书的 4 件（检例 116/236 程序载明"
-                        "行政复议→诉讼→检察监督全程，语义属经公；邹平一揽子调解、"
-                        "高青撤销协议案同理）。按字面判据归不经公，待裁定。",
+        # 进公无文书 4 件：判据边界件，成因是「进过公但文书未进数据库」
+        _jgg = [r["record_id"] for r in jgg_wenshu_recs]
+        if _jgg:
+            arm_summary["进公无文书说明"] = {
+                "件": _jgg,
+                "说明": "批 3 的 4 件判据边界件：检例 116/236 程序载明行政复议→"
+                        "诉讼→检察监督全程，邹平诉内一揽子调解，高青民事一审＋"
+                        "二审撤销协议——进过公但无案号无判决书文书。协调者 "
+                        "2026-12-31 裁定立此档单列，不硬塞两臂。",
             }
 
         # 折价率 for 经公
@@ -907,10 +923,14 @@ def main():
                       if isinstance(r["layers"]["协议层"].get("实赔金额元"), int)]
         bjg_amounts = [r["layers"]["协议层"]["实赔金额元"] for r in bu_jing_gong_recs
                        if isinstance(r["layers"]["协议层"].get("实赔金额元"), int)]
+        jgg_amounts = [r["layers"]["协议层"]["实赔金额元"] for r in jgg_wenshu_recs
+                       if isinstance(r["layers"]["协议层"].get("实赔金额元"), int)]
         for lo, hi, label in bands:
             jg_n = sum(1 for a in jg_amounts if lo <= a < hi)
             bjg_n = sum(1 for a in bjg_amounts if lo <= a < hi)
-            print("  %-10s 经公 %4d  不经公 %4d" % (label, jg_n, bjg_n))
+            jgg_n = sum(1 for a in jgg_amounts if lo <= a < hi)
+            print("  %-10s 经公 %4d  不经公 %4d  进公无文书 %4d"
+                  % (label, jg_n, bjg_n, jgg_n))
 
         # 审级分组
         print("\n审级分组:")
