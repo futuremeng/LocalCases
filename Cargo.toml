@@ -34,7 +34,7 @@ fjall = { version = "2.11.2", default-features = false, features = [
     "single_writer_tx",
     "miniz",
 ] }
-getrandom = "0.3"
+getrandom = "0.4"
 indexmap = "2"
 jiff = { version = "0.2", default-features = false, features = ["std"] }
 qdrant-client = { version = "=1.18", optional = true }
