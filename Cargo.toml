@@ -69,7 +69,7 @@ default = []
 vsearch = ["fastembed", "qdrant-client"]
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
-tikv-jemallocator = "0.7"
+tikv-jemallocator = "0.8"
 
 [profile.release]
 lto = "fat"
