@@ -1,10 +1,11 @@
 use axum::{Router, http::StatusCode, routing::get};
-use cases::{ServiceState as AppState, 
-    AppState, CONFIG, Tan, api_facets, api_search, case, help, kv_sep_partition_option, search,
+use localcases::{
+    ServiceState as AppState,
+    CONFIG, Tan, api_facets, api_search, case, help, kv_sep_partition_option, search,
     style,
 };
-use fjall::Config;
 
+use fjall::Config;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 use tokio::net::TcpListener;
 use tower::ServiceBuilder;

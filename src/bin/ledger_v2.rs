@@ -12,8 +12,8 @@ use std::path::{Path, PathBuf};
 
 use bincode::config::standard;
 use bincode::{Decode, Encode};
-use cases::v2::{P_PROGRESS, P_STATS};
-use cases::CONFIG;
+use localcases::v2::{P_PROGRESS, P_STATS};
+use localcases::CONFIG;
 use fjall::Config;
 
 /// Mirrors `convert_v2::MemberProgress` — bincode field order must match.

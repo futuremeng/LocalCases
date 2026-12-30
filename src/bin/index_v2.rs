@@ -12,9 +12,9 @@
 //! `fields` instead of paying one point lookup per document.
 
 use bincode::config::standard;
-use cases::extract::{self, Derived};
-use cases::v2::*;
-use cases::{CONFIG, CaseV2, Tan, kv_sep_partition_option};
+use localcases::extract::{self, Derived};
+use localcases::v2::*;
+use localcases::{CONFIG, CaseV2, Tan, kv_sep_partition_option};
 use fjall::Config;
 use std::cmp::Ordering;
 use std::sync::Arc;

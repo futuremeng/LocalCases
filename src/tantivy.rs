@@ -26,40 +26,9 @@ pub struct Searcher {
 ///
 /// `*_s` fields are raw-tokenized text: the whole value is one term, so
 /// `court_s:成都市中级人民法院` is an exact term match and the same field can be
-/// used for terms aggregations (fast field). They deliberately sit next to the
-/// jieba-tokenized v1 fields (`court`, `cause`, …) instead of replacing them, so
-/// keyword search behavior — and therefore the existing result counts — stays
-/// bit-for-bit identical.
-pub struct StructuredFields {
-    /// document id fast field (cursor pagination, sorting)
-    pub id: Field,
-    pub court: Field,
-    pub region: Field,
-    pub cause: Field,
-    pub case_type: Field,
-    pub case_type_code: Field,
-    pub procedure: Field,
-    pub procedure_group: Field,
-    pub procedure_kind: Field,
-    pub source: Field,
-    pub law: Field,
-    pub court_code: Field,
-
-    pub year: Field,
-    pub month: Field,
-    pub day: Field,
-    pub judgment_days: Field,
-    pub public_days: Field,
-    pub case_year: Field,
-    pub case_seq: Field,
-    pub party_count: Field,
-    pub law_count: Field,
-    pub text_len: Field,
-    pub has_text: Field,
-    /// whether the raw 全文 contains markup (`<p>`, `<br>`, …) that the renderer
-    /// must escape rather than pass through
-    pub has_html: Field,
-}
+/// used for terms aggregations (fast field). 字段与语料系 search::StructuredFields
+/// 逐字段全同（2026-12-30 两仓合一对账），统一 re-export，避免双定义撞型。
+pub use crate::search::StructuredFields;
 
 pub struct Tan;
 impl Tan {
@@ -230,63 +199,5 @@ impl Tan {
     }
 }
 
-impl StructuredFields {
-    /// Resolve the structured field handles. Returns `None` when the index was
-    /// built with schema v1 (no structured fields at all).
-    pub fn from_schema(schema: &Schema) -> Option<StructuredFields> {
-        let get = |name: &str| schema.get_field(name).ok();
-        // A v1 index has none of these; refuse to half-resolve.
-        for probe in [
-            "court_s",
-            "region_s",
-            "cause_s",
-            "case_type_s",
-            "case_type_code_s",
-            "procedure_s",
-            "procedure_group_s",
-            "procedure_kind_s",
-            "source_s",
-            "law_s",
-            "court_code_s",
-            "judgment_days",
-            "public_days",
-            "case_year",
-            "case_seq",
-            "party_count",
-            "law_count",
-            "text_len",
-            "has_text",
-            "has_html",
-        ] {
-            if get(probe).is_none() {
-                return None;
-            }
-        }
-        Some(StructuredFields {
-            id: get("id")?,
-            court: get("court_s")?,
-            region: get("region_s")?,
-            cause: get("cause_s")?,
-            case_type: get("case_type_s")?,
-            case_type_code: get("case_type_code_s")?,
-            procedure: get("procedure_s")?,
-            procedure_group: get("procedure_group_s")?,
-            procedure_kind: get("procedure_kind_s")?,
-            source: get("source_s")?,
-            law: get("law_s")?,
-            court_code: get("court_code_s")?,
-            year: get("year")?,
-            month: get("month")?,
-            day: get("day")?,
-            judgment_days: get("judgment_days")?,
-            public_days: get("public_days")?,
-            case_year: get("case_year")?,
-            case_seq: get("case_seq")?,
-            party_count: get("party_count")?,
-            law_count: get("law_count")?,
-            text_len: get("text_len")?,
-            has_text: get("has_text")?,
-            has_html: get("has_html")?,
-        })
-    }
-}
+// StructuredFields::from_schema 的唯一实现住 search.rs（2026-12-30 两仓合一
+// 对账：两侧实现语义全同——拒半解析＋同 23 字段解析，保留语料系一份）。

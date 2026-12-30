@@ -11,9 +11,9 @@
 use std::collections::BTreeMap;
 
 use bincode::config::standard;
-use cases::extract;
-use cases::v2::*;
-use cases::{CONFIG, CaseV2};
+use localcases::extract;
+use localcases::v2::*;
+use localcases::{CONFIG, CaseV2};
 use fjall::{Config, PartitionCreateOptions};
 use tracing::{info, warn};
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};

@@ -7,7 +7,7 @@
 //!
 //!   usage: compare_v2 <keyspace A> <keyspace B>
 
-use cases::v2::*;
+use localcases::v2::*;
 use fjall::Config;
 use std::process::exit;
 use tracing::{error, info};
