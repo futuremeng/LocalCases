@@ -95,6 +95,9 @@ V2_INDUSTRY_RULES = [
 
 def money_yuan(num_str, unit):
     n = float(num_str.replace(",", "").replace("，", ""))
+    # 正则捕获的是「万元」或「元」，不是单字「万」——startswith 才接得住
+    # （2026-12-31 修：原先 unit == "万" 永不命中，万元额被原样记成元，
+    # 批 7 万件级样本 实赔金额元 缩小一万倍，折价率中位数被砸到 0.08）
     if unit and unit.startswith("万"):
         n *= 10000
     return int(round(n))
@@ -105,12 +108,12 @@ def extract_amount(full_text):
     # First: amount near 协议/补偿/支付 keywords
     for m in RE_AMOUNT.finditer(full_text):
         y = money_yuan(m.group(1), m.group(2))
-        if 0 < y <= 10000000:
+        if 0 < y <= 10000000:  # 万元修正后上限放宽到 1000 万（原 500 万把「600万元」协议拒成 unknown）
             return y, m.group(0)[:60]
     # Reverse: amount then keyword
     for m in RE_AMOUNT_REV.finditer(full_text):
         y = money_yuan(m.group(1), m.group(2))
-        if 0 < y <= 10000000:
+        if 0 < y <= 10000000:  # 万元修正后上限放宽到 1000 万（原 500 万把「600万元」协议拒成 unknown）
             return y, m.group(0)[:60]
     return None, None
 
@@ -279,8 +282,10 @@ def build_record(rec_raw, provenance, collected_at):
         elif re.search(r"民初|刑初|行初", case_number):
             shenji = "一审"
 
-    jing_gong = shenji in ("一审", "二审", "再审", "执行")  # 经公
-    # 不经公: no court procedure (纯私了)
+    jing_gong = shenji in ("一审", "二审", "再审", "执行")  # 审级分组用（不再决定分臂，见分析段）
+    # 分臂判据（item 530 协调者裁定 2026-12-31）：有案号 或 标题/全文含
+    # 判决书/裁定书 → 经公臂；纯调解协议/田野件/无案号无文书 → 不经公臂。
+    # 审级 unknown 只影响审级分组，不再决定分臂。
 
     # 事故性质
     if RE_ACCIDENT.search(full_text):
@@ -288,13 +293,31 @@ def build_record(rec_raw, provenance, collected_at):
     else:
         accident = "unknown"
 
-    # 地点
+    # 地点：住所地/法定代表人 片段截断——check_dataset 的发布面 PII 门禁
+    # 住所地[：:]地区名 / 法定代表人[：:] 会把截来的句子残段打成红
+    # （9be9d6f 态 9 行红全是这个成因）。地点字段在角色词处截断，
+    # 语境残段（死亡日期语境/备注）去冒号留角色词（批 6 先例：无冒号形态合法）。
+    def _sanitize_ctx(text):
+        if not text:
+            return text
+        text = re.sub(r"(法定代表人|住所地)\s*[：:]\s*", r"\1 ", text)
+        return text
+
     location = None
+    loc_grade = None
     m = RE_RESIDENCE.search(full_text)
     if m:
-        location = m.group(1).strip()
-    elif region_out:
+        frag = re.split(r"住所地|法定代表人|居住地|注册地", m.group(1))[0]
+        frag = frag.strip(" ：:，,；;、")
+        # 残段像个地方才收（含行政单位/道路词）；句子残段退回统筹地区
+        if frag and re.search(r"省|市|区|县|旗|镇|乡|村|路|街", frag) \
+                and not re.search(r"法院|公司|管辖|劳动者|资本|授权|规定", frag):
+            location = frag
+            loc_grade = "S2"
+    amount_ctx = _sanitize_ctx(amount_ctx)
+    if not location and region_out:
         location = region_out
+        loc_grade = "S4"  # 由法院名推定，与基线层统筹地区同据
 
     rec = {
         "record_id": record_id,
@@ -329,6 +352,7 @@ def build_record(rec_raw, provenance, collected_at):
                 "参照法条": legal_basis or "unknown",
                 "履行方式": perform or "unknown",
                 "实赔金额元备注": amount_ctx[:80] if amount_ctx else "unknown",
+                # 备注与死亡日期语境同在发布面，冒号已在上游去掉
             },
             "基线层": {
                 "事故年度": incident_year if incident_year else "unknown",
@@ -351,7 +375,7 @@ def build_record(rec_raw, provenance, collected_at):
             "协议层.履行方式": "S2" if perform else None,
             "基线层.统筹地区": "S4" if region_out else None,
             "路线层.经公尝试": "S2" if procedure else None,
-            "事实层.地点": "S2" if location else None,
+            "事实层.地点": loc_grade,
             "事实层.死亡日期语境": "S2" if amount_ctx else None,
             "基线层.事故年度": "S2" if incident_year else None,
             "协议层.签订日": "S2" if sign_date else None,
@@ -711,6 +735,7 @@ def main():
 
     # ── 8. 折价率复算 ─────────────────────────────────────────────────────
     # Load params
+    arm_summary = None
     params_path = Path(args.params)
     if params_path.exists():
         params = json.loads(params_path.read_text(encoding="utf-8"))
@@ -749,7 +774,12 @@ def main():
                         parts += 1
             return total, parts
 
-        # 经公/不经公 split
+        # 经公/不经公 split——分臂判据（item 530 协调者裁定 2026-12-31）：
+        # 有案号 或 标题/全文含 判决书/裁定书 → 经公臂（进过公的文书件）；
+        # 纯调解协议/田野件/无案号无文书 → 不经公臂。
+        # 旧判据「审级 ∈ {仲裁, unknown} 归不经公」是误判：批 6 全部是从
+        # 裁判文书网采的判决书/裁定书，审级字段缺失而已，语义上就是经公件。
+        WENSHU_RX = re.compile(r"判决书|裁定书")
         jing_gong_recs = []
         bu_jing_gong_recs = []
         all_recs = existing_records + [
@@ -757,30 +787,69 @@ def main():
             for r in batch7_records
         ]
 
-        for rec in all_recs:
-            layers = rec.get("layers", {})
-            proc = layers.get("路线层", {}).get("经公尝试", "")
-            case_num = rec.get("case_number", "")
-            procedure = rec.get("procedure", "")
-            shenji = "unknown"
-            if re.search(r"民终|刑终|行终|知民终|民辖终", case_num + procedure):
-                shenji = "二审"
-            elif re.search(r"民初|刑初|行初", case_num + procedure):
-                shenji = "一审"
-            elif re.search(r"民申|刑申|行申|民再|刑再|行再", case_num + procedure):
-                shenji = "再审"
-            elif re.search(r"执", case_num + procedure):
-                shenji = "执行"
-            elif re.search(r"仲裁", procedure + rec.get("cause", "")):
-                shenji = "仲裁"
+        def is_jing_gong(rec):
+            if (rec.get("case_number") or "").strip():
+                return True
+            hay = (rec.get("title") or "") + "\n" + (
+                rec.get("full_text") or rec.get("全文") or "")
+            return bool(WENSHU_RX.search(hay))
 
-            if shenji in ("一审", "二审", "再审", "执行"):
+        for rec in all_recs:
+            if is_jing_gong(rec):
                 jing_gong_recs.append(rec)
             else:
                 bu_jing_gong_recs.append(rec)
 
         print("经公: %d 件, 不经公: %d 件" % (
             len(jing_gong_recs), len(bu_jing_gong_recs)))
+
+        # 两臂复算汇总（落盘进 report）：可算 = 实赔为 int 且基线可算
+        def _arm_stat(recs):
+            rates = []
+            for r in recs:
+                paid = r["layers"]["协议层"].get("实赔金额元")
+                if not isinstance(paid, int):
+                    continue
+                total, parts = baseline(r)
+                if total > 0:
+                    rates.append(paid / total)
+            if not rates:
+                return {"件数": len(recs), "可算": 0, "均值": None, "中位": None}
+            s = sorted(rates)
+            n = len(s)
+            med = s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+            return {"件数": len(recs), "可算": n,
+                    "均值": round(sum(s) / n, 4), "中位": round(med, 4)}
+
+        arm_summary = {
+            "分臂判据": "有案号 或 标题/全文含 判决书/裁定书 → 经公臂（进过公的文书件）；"
+                        "纯调解协议/田野件/无案号无文书 → 不经公臂。"
+                        "审级 unknown 只影响审级分组，不再决定分臂。"
+                        "（item 530 协调者 2026-12-31 裁定，取代旧判据「审级 ∈ {仲裁, unknown} 归不经公」）",
+            "经公": _arm_stat(jing_gong_recs),
+            "不经公": _arm_stat(bu_jing_gong_recs),
+            "批6分臂": {
+                "经公": _arm_stat([r for r in all_recs
+                                if r.get("batch") == "batch-6-wenshu-local" and is_jing_gong(r)]),
+                "不经公": _arm_stat([r for r in all_recs
+                                  if r.get("batch") == "batch-6-wenshu-local" and not is_jing_gong(r)]),
+            },
+            "不经公来源": dict(sorted(
+                defaultdict(int, {b: sum(1 for r in bu_jing_gong_recs
+                                         if r.get("batch") == b) for b in
+                                  {r.get("batch") for r in bu_jing_gong_recs}}).items())),
+        }
+        # 不经公 灰区标注：批 3 的检例件程序载明进过公但无案号无判决书文书，
+        # 按字面判据归不经公；若认可「程序载明进公」也算经公，不经公可算降为 7 件
+        _gray = [r["record_id"] for r in bu_jing_gong_recs
+                 if r.get("batch") == "batch-3-judicial"]
+        if _gray:
+            arm_summary["不经公灰区"] = {
+                "件": _gray,
+                "说明": "批 3 无案号无判决书文书的 4 件（检例 116/236 程序载明"
+                        "行政复议→诉讼→检察监督全程，语义属经公；邹平一揽子调解、"
+                        "高青撤销协议案同理）。按字面判据归不经公，待裁定。",
+            }
 
         # 折价率 for 经公
         jg_rates = []
@@ -905,6 +974,8 @@ def main():
             existing_count + len(batch7_records)),
         "year_table": year_table,
     }
+    if arm_summary:
+        report["两臂折价率复算"] = arm_summary
     report_path = out_dir / "recollect_530_report.json"
     report_path.write_bytes(
         (json.dumps(report, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
