@@ -8,7 +8,7 @@ index_path = "search_index_v2_full_ft"
 # (19G, 元数据 only) 保留在盘上未删。
 index_with_full_text = true
 index_schema_version = 2
-addr = "127.0.0.1:5003"
+addr = "0.0.0.0:5003"
 export_limit = 10000
 max_results = 50000
 
