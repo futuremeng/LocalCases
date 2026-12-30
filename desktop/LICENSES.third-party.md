@@ -13,22 +13,23 @@ Regenerate: `python3 tools/licenses.py`.
 
 | SPDX expression | crates |
 | --- | --- |
-| MIT OR Apache-2.0 | 214 |
-| (no license field) | 129 |
-| MIT | 108 |
-| Apache-2.0 OR MIT | 36 |
-| MIT/Apache-2.0 | 18 |
+| MIT OR Apache-2.0 | 261 |
+| MIT | 159 |
+| Apache-2.0 OR MIT | 49 |
+| MIT/Apache-2.0 | 19 |
 | Unicode-3.0 | 18 |
-| Zlib OR Apache-2.0 OR MIT | 10 |
+| Zlib OR Apache-2.0 OR MIT | 17 |
+| Unlicense OR MIT | 9 |
 | Apache-2.0 | 8 |
 | BSD-3-Clause | 7 |
-| Unlicense OR MIT | 6 |
 | Unlicense/MIT | 6 |
 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | 5 |
 | MPL-2.0 | 5 |
+| Apache-2.0/MIT | 4 |
 | Zlib | 3 |
 | (not in local cargo cache — re-check with network) | 2 |
 | BSD-2-Clause OR Apache-2.0 OR MIT | 2 |
+| BSD-3-Clause OR MIT OR Apache-2.0 | 2 |
 | MIT OR Apache-2.0 OR LGPL-2.1-or-later | 2 |
 | MIT OR Apache-2.0 OR Zlib | 2 |
 | MIT OR Zlib OR Apache-2.0 | 2 |
@@ -40,11 +41,12 @@ Regenerate: `python3 tools/licenses.py`.
 | Apache-2.0 AND MIT | 1 |
 | Apache-2.0 OR BSL-1.0 | 1 |
 | Apache-2.0 OR GPL-2.0-only | 1 |
-| Apache-2.0/MIT | 1 |
+| Apache-2.0 WITH LLVM-exception | 1 |
 | BSD-3-Clause AND MIT | 1 |
 | BSD-3-Clause/MIT | 1 |
 | BSL-1.0 | 1 |
 | CC0-1.0 OR MIT-0 OR Apache-2.0 | 1 |
+| ISC | 1 |
 | MIT AND BSD-3-Clause | 1 |
 | zlib-acknowledgement OR MIT | 1 |
 
@@ -59,26 +61,26 @@ Regenerate: `python3 tools/licenses.py`.
 | alloc-no-stdlib | 3.0.0 | BSD-3-Clause |
 | alloc-stdlib | 0.3.0 | BSD-3-Clause |
 | allocator-api2 | 0.2.21 | MIT OR Apache-2.0 |
-| android_system_properties | 0.1.6 | (no license field) |
+| android_system_properties | 0.1.6 | MIT OR Apache-2.0 |
 | anyhow | 1.0.104 | MIT OR Apache-2.0 |
 | arc-swap | 1.9.3 | MIT OR Apache-2.0 |
 | askama | 0.16.1 | MIT OR Apache-2.0 |
 | askama_derive | 0.16.1 | MIT OR Apache-2.0 |
 | askama_macros | 0.16.1 | MIT OR Apache-2.0 |
 | askama_parser | 0.16.1 | MIT OR Apache-2.0 |
-| async-broadcast | 0.7.2 | (no license field) |
-| async-channel | 2.5.0 | (no license field) |
+| async-broadcast | 0.7.2 | MIT OR Apache-2.0 |
+| async-channel | 2.5.0 | Apache-2.0 OR MIT |
 | async-compression | 0.4.51 | MIT OR Apache-2.0 |
-| async-executor | 1.14.1 | (no license field) |
-| async-io | 2.6.0 | (no license field) |
+| async-executor | 1.14.1 | Apache-2.0 OR MIT |
+| async-io | 2.6.0 | Apache-2.0 OR MIT |
 | async-lock | 3.5.0 | Apache-2.0 OR MIT |
-| async-process | 2.5.0 | (no license field) |
-| async-recursion | 1.2.0 | (no license field) |
-| async-signal | 0.2.14 | (no license field) |
-| async-task | 4.7.1 | (no license field) |
+| async-process | 2.5.0 | Apache-2.0 OR MIT |
+| async-recursion | 1.2.0 | MIT OR Apache-2.0 |
+| async-signal | 0.2.14 | Apache-2.0 OR MIT |
+| async-task | 4.7.1 | Apache-2.0 OR MIT |
 | async-trait | 0.1.92 | MIT OR Apache-2.0 |
-| atk | 0.18.2 | (no license field) |
-| atk-sys | 0.18.2 | (no license field) |
+| atk | 0.18.2 | MIT |
+| atk-sys | 0.18.2 | MIT |
 | atomic-waker | 1.1.2 | Apache-2.0 OR MIT |
 | autocfg | 1.5.1 | Apache-2.0 OR MIT |
 | axum | 0.8.9 | MIT |
@@ -96,7 +98,7 @@ Regenerate: `python3 tools/licenses.py`.
 | bitpacking | 0.9.3 | MIT |
 | block-buffer | 0.10.4 | MIT OR Apache-2.0 |
 | block2 | 0.6.2 | MIT |
-| blocking | 1.7.0 | (no license field) |
+| blocking | 1.7.0 | Apache-2.0 OR MIT |
 | bon | 3.10.3 | MIT OR Apache-2.0 |
 | bon-macros | 3.10.3 | MIT OR Apache-2.0 |
 | brotli | 9.1.0 | BSD-3-Clause AND MIT |
@@ -108,25 +110,25 @@ Regenerate: `python3 tools/licenses.py`.
 | byteorder | 1.5.0 | Unlicense OR MIT |
 | bytes | 1.12.1 | MIT |
 | byteview | 0.6.1 | MIT OR Apache-2.0 |
-| cairo-rs | 0.18.5 | (no license field) |
-| cairo-sys-rs | 0.18.2 | (no license field) |
+| cairo-rs | 0.18.5 | MIT |
+| cairo-sys-rs | 0.18.2 | MIT |
 | camino | 1.2.6 | MIT OR Apache-2.0 |
 | cargo-platform | 0.1.9 | MIT OR Apache-2.0 |
 | cargo_metadata | 0.19.2 | MIT |
 | cargo_toml | 1.0.1 | Apache-2.0 OR MIT |
 | cc | 1.10.0 | MIT OR Apache-2.0 |
 | census | 0.4.2 | MIT |
-| cesu8 | 1.1.0 | (no license field) |
+| cesu8 | 1.1.0 | Apache-2.0/MIT |
 | cfb | 0.14.0 | MIT |
-| cfg-expr | 0.15.8 | (no license field) |
+| cfg-expr | 0.15.8 | MIT OR Apache-2.0 |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 |
 | cfg_aliases | 0.2.2 | MIT |
 | chrono | 0.4.45 | MIT OR Apache-2.0 |
-| combine | 4.6.9 | (no license field) |
+| combine | 4.6.9 | MIT |
 | compare | 0.0.6 | MIT/Apache-2.0 |
 | compression-codecs | 0.4.46 | MIT OR Apache-2.0 |
 | compression-core | 0.4.34 | MIT OR Apache-2.0 |
-| concurrent-queue | 2.5.0 | (no license field) |
+| concurrent-queue | 2.5.0 | Apache-2.0 OR MIT |
 | cookie | 0.18.2 | MIT OR Apache-2.0 |
 | core-foundation | 0.10.1 | MIT OR Apache-2.0 |
 | core-foundation-sys | 0.8.7 | MIT OR Apache-2.0 |
@@ -152,7 +154,7 @@ Regenerate: `python3 tools/licenses.py`.
 | dary_heap | 0.3.9 | MIT OR Apache-2.0 |
 | dashmap | 6.2.1 | MIT |
 | datasketches | 0.5.0 | Apache-2.0 |
-| dbus | 0.9.12 | (no license field) |
+| dbus | 0.9.12 | Apache-2.0/MIT |
 | defmt | 1.2.0 | MIT OR Apache-2.0 |
 | defmt-macros | 1.2.0 | MIT OR Apache-2.0 |
 | defmt-parser | 1.1.0 | MIT OR Apache-2.0 |
@@ -164,8 +166,8 @@ Regenerate: `python3 tools/licenses.py`.
 | dirs-sys | 0.5.0 | MIT OR Apache-2.0 |
 | dispatch2 | 0.3.1 | Zlib OR Apache-2.0 OR MIT |
 | displaydoc | 0.2.7 | MIT OR Apache-2.0 |
-| dlopen2 | 0.8.2 | (no license field) |
-| dlopen2_derive | 0.4.3 | (no license field) |
+| dlopen2 | 0.8.2 | MIT |
+| dlopen2_derive | 0.4.3 | MIT |
 | dom_query | 0.28.0 | MIT |
 | double-ended-peekable | 0.1.0 | MIT |
 | downcast-rs | 2.0.2 | MIT OR Apache-2.0 |
@@ -177,10 +179,10 @@ Regenerate: `python3 tools/licenses.py`.
 | either | 1.19.0 | MIT OR Apache-2.0 |
 | embed-resource | 3.0.12 | MIT |
 | embed_plist | 1.2.2 | MIT OR Apache-2.0 |
-| endi | 1.1.1 | (no license field) |
+| endi | 1.1.1 | MIT |
 | enum_dispatch | 0.3.13 | MIT OR Apache-2.0 |
-| enumflags2 | 0.7.12 | (no license field) |
-| enumflags2_derive | 0.7.12 | (no license field) |
+| enumflags2 | 0.7.12 | MIT OR Apache-2.0 |
+| enumflags2_derive | 0.7.12 | MIT OR Apache-2.0 |
 | equivalent | 1.0.3 | Apache-2.0 OR MIT |
 | erased-serde | 0.4.11 | MIT OR Apache-2.0 |
 | errno | 0.3.14 | MIT OR Apache-2.0 |
@@ -190,7 +192,7 @@ Regenerate: `python3 tools/licenses.py`.
 | fastdivide | 0.4.2 | zlib-acknowledgement OR MIT |
 | fastrand | 2.5.0 | Apache-2.0 OR MIT |
 | fdeflate | 0.3.7 | MIT OR Apache-2.0 |
-| field-offset | 0.3.6 | (no license field) |
+| field-offset | 0.3.6 | MIT OR Apache-2.0 |
 | find-msvc-tools | 0.1.15 | MIT OR Apache-2.0 |
 | fjall | 2.11.2 | MIT OR Apache-2.0 |
 | flate2 | 1.1.10 | MIT OR Apache-2.0 |
@@ -206,41 +208,41 @@ Regenerate: `python3 tools/licenses.py`.
 | futures-core | 0.3.34 | MIT OR Apache-2.0 |
 | futures-executor | 0.3.34 | MIT OR Apache-2.0 |
 | futures-io | 0.3.34 | MIT OR Apache-2.0 |
-| futures-lite | 2.6.1 | (no license field) |
+| futures-lite | 2.6.1 | Apache-2.0 OR MIT |
 | futures-macro | 0.3.34 | MIT OR Apache-2.0 |
 | futures-sink | 0.3.34 | MIT OR Apache-2.0 |
 | futures-task | 0.3.34 | MIT OR Apache-2.0 |
 | futures-util | 0.3.34 | MIT OR Apache-2.0 |
-| gdk | 0.18.2 | (no license field) |
-| gdk-pixbuf | 0.18.5 | (no license field) |
-| gdk-pixbuf-sys | 0.18.0 | (no license field) |
-| gdk-sys | 0.18.2 | (no license field) |
-| gdkwayland-sys | 0.18.2 | (no license field) |
-| gdkx11 | 0.18.2 | (no license field) |
-| gdkx11-sys | 0.18.2 | (no license field) |
+| gdk | 0.18.2 | MIT |
+| gdk-pixbuf | 0.18.5 | MIT |
+| gdk-pixbuf-sys | 0.18.0 | MIT |
+| gdk-sys | 0.18.2 | MIT |
+| gdkwayland-sys | 0.18.2 | MIT |
+| gdkx11 | 0.18.2 | MIT |
+| gdkx11-sys | 0.18.2 | MIT |
 | generic-array | 0.14.7 | MIT |
 | getrandom | 0.2.17 | MIT OR Apache-2.0 |
 | getrandom | 0.3.4 | MIT OR Apache-2.0 |
 | getrandom | 0.4.3 | MIT OR Apache-2.0 |
-| gio | 0.18.4 | (no license field) |
-| gio-sys | 0.18.1 | (no license field) |
-| glib | 0.18.5 | (no license field) |
-| glib-macros | 0.18.5 | (no license field) |
-| glib-sys | 0.18.1 | (no license field) |
+| gio | 0.18.4 | MIT |
+| gio-sys | 0.18.1 | MIT |
+| glib | 0.18.5 | MIT |
+| glib-macros | 0.18.5 | MIT |
+| glib-sys | 0.18.1 | MIT |
 | glob | 0.3.4 | MIT OR Apache-2.0 |
-| gobject-sys | 0.18.0 | (no license field) |
-| gtk | 0.18.2 | (no license field) |
-| gtk-sys | 0.18.2 | (no license field) |
-| gtk3-macros | 0.18.2 | (no license field) |
+| gobject-sys | 0.18.0 | MIT |
+| gtk | 0.18.2 | MIT |
+| gtk-sys | 0.18.2 | MIT |
+| gtk3-macros | 0.18.2 | MIT |
 | guardian | 1.3.0 | MIT OR Apache-2.0 |
 | h2 | 0.4.20 | MIT |
 | hashbrown | 0.12.3 | MIT OR Apache-2.0 |
 | hashbrown | 0.14.5 | MIT OR Apache-2.0 |
 | hashbrown | 0.16.1 | MIT OR Apache-2.0 |
 | hashbrown | 0.17.1 | MIT OR Apache-2.0 |
-| heck | 0.4.1 | (no license field) |
+| heck | 0.4.1 | MIT OR Apache-2.0 |
 | heck | 0.5.0 | MIT OR Apache-2.0 |
-| hermit-abi | 0.5.3 | (no license field) |
+| hermit-abi | 0.5.3 | MIT OR Apache-2.0 |
 | hex | 0.4.3 | MIT OR Apache-2.0 |
 | html5ever | 0.39.0 | MIT OR Apache-2.0 |
 | htmlescape | 0.3.1 | Apache-2.0 / MIT / MPL-2.0 |
@@ -275,19 +277,19 @@ Regenerate: `python3 tools/licenses.py`.
 | ipnet | 2.12.2 | MIT OR Apache-2.0 |
 | itertools | 0.14.0 | MIT OR Apache-2.0 |
 | itoa | 1.0.18 | MIT OR Apache-2.0 |
-| javascriptcore-rs | 1.1.2 | (no license field) |
-| javascriptcore-rs-sys | 1.1.1 | (no license field) |
+| javascriptcore-rs | 1.1.2 | MIT |
+| javascriptcore-rs-sys | 1.1.1 | MIT |
 | jieba-macros | 0.11.0 | MIT |
 | jieba-rs | 0.11.0 | MIT |
 | jiff | 0.2.38 | Unlicense OR MIT |
 | jiff-core | 0.1.1 | Unlicense OR MIT |
 | jiff-static | 0.2.38 | Unlicense OR MIT |
-| jiff-tzdb | 0.1.9 | (no license field) |
-| jiff-tzdb-platform | 0.1.3 | (no license field) |
-| jni | 0.21.1 | (no license field) |
-| jni-sys | 0.3.1 | (no license field) |
-| jni-sys | 0.4.1 | (no license field) |
-| jni-sys-macros | 0.4.1 | (no license field) |
+| jiff-tzdb | 0.1.9 | Unlicense OR MIT |
+| jiff-tzdb-platform | 0.1.3 | Unlicense OR MIT |
+| jni | 0.21.1 | MIT/Apache-2.0 |
+| jni-sys | 0.3.1 | MIT OR Apache-2.0 |
+| jni-sys | 0.4.1 | MIT OR Apache-2.0 |
+| jni-sys-macros | 0.4.1 | MIT OR Apache-2.0 |
 | jobserver | 0.1.35 | MIT OR Apache-2.0 |
 | js-sys | 0.3.106 | MIT OR Apache-2.0 |
 | json-patch | 4.2.0 | MIT/Apache-2.0 |
@@ -295,13 +297,13 @@ Regenerate: `python3 tools/licenses.py`.
 | keyboard-types | 0.8.3 | MIT OR Apache-2.0 |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 |
 | levenshtein_automata | 0.2.1 | MIT |
-| libappindicator | 0.9.0 | (no license field) |
-| libappindicator-sys | 0.9.0 | (no license field) |
+| libappindicator | 0.9.0 | Apache-2.0 OR MIT |
+| libappindicator-sys | 0.9.0 | Apache-2.0 OR MIT |
 | libc | 0.2.191 | MIT OR Apache-2.0 |
-| libdbus-sys | 0.2.7 | (no license field) |
+| libdbus-sys | 0.2.7 | Apache-2.0/MIT |
 | libflate | 2.3.2 | MIT |
 | libflate_lz77 | 2.3.0 | MIT |
-| libloading | 0.7.4 | (no license field) |
+| libloading | 0.7.4 | ISC |
 | libredox | 0.1.25 | MIT |
 | linux-raw-sys | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | litemap | 0.8.3 | Unicode-3.0 |
@@ -318,7 +320,7 @@ Regenerate: `python3 tools/licenses.py`.
 | measure_time | 0.9.0 | MIT |
 | memchr | 2.8.3 | Unlicense OR MIT |
 | memmap2 | 0.9.12 | MIT OR Apache-2.0 |
-| memoffset | 0.9.1 | (no license field) |
+| memoffset | 0.9.1 | MIT |
 | mime | 0.3.17 | MIT OR Apache-2.0 |
 | minimal-lexical | 0.2.1 | MIT/Apache-2.0 |
 | miniz_oxide | 0.8.9 | MIT OR Zlib OR Apache-2.0 |
@@ -326,9 +328,9 @@ Regenerate: `python3 tools/licenses.py`.
 | mio | 1.2.4 | MIT |
 | muda | 0.20.0 | Apache-2.0 OR MIT |
 | murmurhash32 | 0.4.0 | MIT |
-| ndk | 0.9.0 | (no license field) |
-| ndk-context | 0.1.1 | (no license field) |
-| ndk-sys | 0.6.0+11769913 | (no license field) |
+| ndk | 0.9.0 | MIT OR Apache-2.0 |
+| ndk-context | 0.1.1 | MIT OR Apache-2.0 |
+| ndk-sys | 0.6.0+11769913 | MIT OR Apache-2.0 |
 | new_debug_unreachable | 1.0.6 | MIT |
 | nix | 0.31.3 | MIT |
 | no_std_io2 | 0.9.4 | Apache-2.0 OR MIT |
@@ -336,34 +338,34 @@ Regenerate: `python3 tools/licenses.py`.
 | nu-ansi-term | 0.50.3 | MIT |
 | num-conv | 0.2.2 | MIT OR Apache-2.0 |
 | num-traits | 0.2.19 | MIT OR Apache-2.0 |
-| num_enum | 0.7.6 | (no license field) |
-| num_enum_derive | 0.7.6 | (no license field) |
+| num_enum | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 |
+| num_enum_derive | 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 |
 | objc2 | 0.6.5 | MIT |
 | objc2-app-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
-| objc2-cloud-kit | 0.3.2 | (no license field) |
-| objc2-core-data | 0.3.2 | (no license field) |
+| objc2-cloud-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| objc2-core-data | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-core-foundation | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-core-graphics | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
-| objc2-core-image | 0.3.2 | (no license field) |
-| objc2-core-location | 0.3.2 | (no license field) |
-| objc2-core-text | 0.3.2 | (no license field) |
+| objc2-core-image | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| objc2-core-location | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| objc2-core-text | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-encode | 4.1.0 | MIT |
 | objc2-exception-helper | 0.1.1 | Zlib OR Apache-2.0 OR MIT |
 | objc2-foundation | 0.3.2 | MIT |
 | objc2-io-surface | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-quartz-core | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
-| objc2-ui-kit | 0.3.2 | (no license field) |
-| objc2-user-notifications | 0.3.2 | (no license field) |
+| objc2-ui-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
+| objc2-user-notifications | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | objc2-web-kit | 0.3.2 | Zlib OR Apache-2.0 OR MIT |
 | once_cell | 1.21.4 | MIT OR Apache-2.0 |
 | oneshot | 0.1.13 | MIT OR Apache-2.0 |
 | option-ext | 0.2.0 | MPL-2.0 |
 | ordered-float | 5.5.0 | MIT |
-| ordered-stream | 0.2.0 | (no license field) |
+| ordered-stream | 0.2.0 | MIT OR Apache-2.0 |
 | ownedbytes | 0.9.0 | MIT |
-| pango | 0.18.3 | (no license field) |
-| pango-sys | 0.18.0 | (no license field) |
-| parking | 2.2.1 | (no license field) |
+| pango | 0.18.3 | MIT |
+| pango-sys | 0.18.0 | MIT |
+| parking | 2.2.1 | Apache-2.0 OR MIT |
 | parking_lot | 0.12.5 | MIT OR Apache-2.0 |
 | parking_lot_core | 0.9.12 | MIT OR Apache-2.0 |
 | path-absolutize | 3.1.1 | MIT |
@@ -375,11 +377,11 @@ Regenerate: `python3 tools/licenses.py`.
 | phf_macros | 0.13.1 | MIT |
 | phf_shared | 0.13.1 | MIT |
 | pin-project-lite | 0.2.17 | Apache-2.0 OR MIT |
-| piper | 0.2.5 | (no license field) |
+| piper | 0.2.5 | MIT OR Apache-2.0 |
 | pkg-config | 0.3.34 | MIT OR Apache-2.0 |
 | plist | 1.10.3 | MIT |
 | png | 0.18.1 | MIT OR Apache-2.0 |
-| polling | 3.11.0 | (no license field) |
+| polling | 3.11.0 | Apache-2.0 OR MIT |
 | portable-atomic | 1.15.0 | Apache-2.0 OR MIT |
 | portable-atomic-util | 0.2.8 | Apache-2.0 OR MIT |
 | potential_utf | 0.1.6 | Unicode-3.0 |
@@ -387,11 +389,11 @@ Regenerate: `python3 tools/licenses.py`.
 | ppv-lite86 | 0.2.21 | MIT OR Apache-2.0 |
 | precomputed-hash | 0.1.1 | MIT |
 | prettyplease | 0.3.0 | MIT OR Apache-2.0 |
-| proc-macro-crate | 1.3.1 | (no license field) |
-| proc-macro-crate | 2.0.2 | (no license field) |
+| proc-macro-crate | 1.3.1 | MIT OR Apache-2.0 |
+| proc-macro-crate | 2.0.2 | MIT OR Apache-2.0 |
 | proc-macro-crate | 3.5.0 | MIT OR Apache-2.0 |
-| proc-macro-error | 1.0.4 | (no license field) |
-| proc-macro-error-attr | 1.0.4 | (no license field) |
+| proc-macro-error | 1.0.4 | MIT OR Apache-2.0 |
+| proc-macro-error-attr | 1.0.4 | MIT OR Apache-2.0 |
 | proc-macro-error-attr3 | 3.1.1 | MIT OR Apache-2.0 |
 | proc-macro-error3 | 3.1.1 | MIT OR Apache-2.0 |
 | proc-macro2 | 1.0.107 | MIT OR Apache-2.0 |
@@ -439,7 +441,7 @@ Regenerate: `python3 tools/licenses.py`.
 | serde_json | 1.0.154 | MIT OR Apache-2.0 |
 | serde_path_to_error | 0.1.20 | MIT OR Apache-2.0 |
 | serde_repr | 0.1.21 | MIT OR Apache-2.0 |
-| serde_spanned | 0.6.9 | (no license field) |
+| serde_spanned | 0.6.9 | MIT OR Apache-2.0 |
 | serde_spanned | 1.1.2 | MIT OR Apache-2.0 |
 | serde_urlencoded | 0.7.1 | MIT/Apache-2.0 |
 | serde_with | 3.24.0 | MIT OR Apache-2.0 |
@@ -457,9 +459,9 @@ Regenerate: `python3 tools/licenses.py`.
 | slab | 0.4.12 | MIT |
 | smallvec | 1.16.4 | MIT OR Apache-2.0 |
 | socket2 | 0.6.5 | MIT OR Apache-2.0 |
-| softbuffer | 0.4.8 | (no license field) |
-| soup3 | 0.5.0 | (no license field) |
-| soup3-sys | 0.5.0 | (no license field) |
+| softbuffer | 0.4.8 | MIT OR Apache-2.0 |
+| soup3 | 0.5.0 | MIT |
+| soup3-sys | 0.5.0 | MIT |
 | stable_deref_trait | 1.2.1 | MIT OR Apache-2.0 |
 | static_vcruntime | 3.0.0 | MIT OR Apache-2.0 OR Zlib |
 | std-semaphore | 0.1.0 | MIT/Apache-2.0 |
@@ -468,12 +470,12 @@ Regenerate: `python3 tools/licenses.py`.
 | string_cache_codegen | 0.6.1 | MIT OR Apache-2.0 |
 | strsim | 0.11.1 | MIT |
 | swift-rs | 1.0.9 | MIT OR Apache-2.0 |
-| syn | 1.0.109 | (no license field) |
+| syn | 1.0.109 | MIT OR Apache-2.0 |
 | syn | 2.0.119 | MIT OR Apache-2.0 |
 | syn | 3.0.9 | MIT OR Apache-2.0 |
 | sync_wrapper | 1.0.2 | Apache-2.0 |
 | synstructure | 0.14.0 | MIT |
-| system-deps | 6.2.2 | (no license field) |
+| system-deps | 6.2.2 | MIT OR Apache-2.0 |
 | tantivy | 0.27.0 | MIT |
 | tantivy-bitpacker | 0.27.0 | MIT |
 | tantivy-columnar | 0.27.0 | MIT |
@@ -485,8 +487,8 @@ Regenerate: `python3 tools/licenses.py`.
 | tantivy-stacker | 0.27.0 | MIT |
 | tantivy-tokenizer-api | 0.7.0 | MIT |
 | tao | 0.37.2 | Apache-2.0 |
-| tao-macros | 0.1.4 | (no license field) |
-| target-lexicon | 0.12.16 | (no license field) |
+| tao-macros | 0.1.4 | MIT OR Apache-2.0 |
+| target-lexicon | 0.12.16 | Apache-2.0 WITH LLVM-exception |
 | tauri | 2.12.5 | Apache-2.0 OR MIT |
 | tauri-build | 2.7.4 | Apache-2.0 OR MIT |
 | tauri-codegen | 2.7.4 | Apache-2.0 OR MIT |
@@ -517,13 +519,13 @@ Regenerate: `python3 tools/licenses.py`.
 | tokio | 1.54.1 | MIT |
 | tokio-macros | 2.7.2 | MIT |
 | tokio-util | 0.7.20 | MIT |
-| toml | 0.8.2 | (no license field) |
+| toml | 0.8.2 | MIT OR Apache-2.0 |
 | toml | 1.1.8+spec-1.1.0 | MIT OR Apache-2.0 |
-| toml_datetime | 0.6.3 | (no license field) |
+| toml_datetime | 0.6.3 | MIT OR Apache-2.0 |
 | toml_datetime | 1.1.2+spec-1.1.0 | MIT OR Apache-2.0 |
-| toml_edit | 0.19.15 | (no license field) |
-| toml_edit | 0.20.2 | (no license field) |
-| toml_edit | 0.25.17+spec-1.1.0 | (no license field) |
+| toml_edit | 0.19.15 | MIT OR Apache-2.0 |
+| toml_edit | 0.20.2 | MIT OR Apache-2.0 |
+| toml_edit | 0.25.17+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_parser | 1.1.5+spec-1.1.0 | MIT OR Apache-2.0 |
 | toml_writer | 1.1.3+spec-1.1.0 | MIT OR Apache-2.0 |
 | tower | 0.5.3 | MIT |
@@ -543,7 +545,7 @@ Regenerate: `python3 tools/licenses.py`.
 | typenum | 1.20.1 | MIT OR Apache-2.0 |
 | typetag | 0.2.23 | MIT OR Apache-2.0 |
 | typetag-impl | 0.2.23 | MIT OR Apache-2.0 |
-| uds_windows | 1.2.1 | (no license field) |
+| uds_windows | 1.2.1 | MIT |
 | unicode-ident | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 |
 | unicode-segmentation | 1.13.3 | MIT OR Apache-2.0 |
 | unty | 0.0.4 | MIT OR Apache-2.0 |
@@ -556,11 +558,11 @@ Regenerate: `python3 tools/licenses.py`.
 | valuable | 0.1.1 | MIT |
 | value-log | 1.9.0 | MIT OR Apache-2.0 |
 | varint-rs | 2.2.1 | 0BSD |
-| version-compare | 0.2.1 | (no license field) |
+| version-compare | 0.2.1 | MIT |
 | version_check | 0.9.5 | MIT/Apache-2.0 |
 | virtue | 0.0.18 | MIT |
-| vswhom | 0.1.0 | (no license field) |
-| vswhom-sys | 0.1.3 | (no license field) |
+| vswhom | 0.1.0 | MIT |
+| vswhom-sys | 0.1.3 | MIT |
 | walkdir | 2.5.0 | Unlicense/MIT |
 | want | 0.3.2 | MIT |
 | wasi | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
@@ -570,67 +572,67 @@ Regenerate: `python3 tools/licenses.py`.
 | wasm-bindgen-macro | 0.2.129 | MIT OR Apache-2.0 |
 | wasm-bindgen-macro-support | 0.2.129 | MIT OR Apache-2.0 |
 | wasm-bindgen-shared | 0.2.129 | MIT OR Apache-2.0 |
-| wasm-streams | 0.5.0 | (no license field) |
+| wasm-streams | 0.5.0 | MIT OR Apache-2.0 |
 | web-sys | 0.3.106 | MIT OR Apache-2.0 |
 | web-time | 1.1.0 | MIT OR Apache-2.0 |
 | web_atoms | 0.2.6 | MIT OR Apache-2.0 |
-| webkit2gtk | 2.0.2 | (no license field) |
-| webkit2gtk-sys | 2.0.2 | (no license field) |
-| webview2-com | 0.39.1 | (no license field) |
-| webview2-com-macros | 0.8.1 | (no license field) |
-| webview2-com-sys | 0.39.1 | (no license field) |
+| webkit2gtk | 2.0.2 | MIT |
+| webkit2gtk-sys | 2.0.2 | MIT |
+| webview2-com | 0.39.1 | MIT |
+| webview2-com-macros | 0.8.1 | MIT |
+| webview2-com-sys | 0.39.1 | MIT |
 | winapi | 0.3.9 | MIT/Apache-2.0 |
 | winapi-i686-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 |
-| winapi-util | 0.1.11 | (no license field) |
+| winapi-util | 0.1.11 | Unlicense OR MIT |
 | winapi-x86_64-pc-windows-gnu | 0.4.0 | MIT/Apache-2.0 |
 | window-vibrancy | 0.8.1 | Apache-2.0 OR MIT |
-| windows | 0.62.2 | (no license field) |
-| windows-collections | 0.3.2 | (no license field) |
+| windows | 0.62.2 | MIT OR Apache-2.0 |
+| windows-collections | 0.3.2 | MIT OR Apache-2.0 |
 | windows-core | 0.62.2 | MIT OR Apache-2.0 |
-| windows-future | 0.3.2 | (no license field) |
+| windows-future | 0.3.2 | MIT OR Apache-2.0 |
 | windows-implement | 0.60.2 | MIT OR Apache-2.0 |
 | windows-interface | 0.59.3 | MIT OR Apache-2.0 |
 | windows-link | 0.2.1 | MIT OR Apache-2.0 |
-| windows-numerics | 0.3.1 | (no license field) |
+| windows-numerics | 0.3.1 | MIT OR Apache-2.0 |
 | windows-result | 0.4.1 | MIT OR Apache-2.0 |
 | windows-strings | 0.5.1 | MIT OR Apache-2.0 |
-| windows-sys | 0.45.0 | (no license field) |
+| windows-sys | 0.45.0 | MIT OR Apache-2.0 |
 | windows-sys | 0.59.0 | MIT OR Apache-2.0 |
 | windows-sys | 0.61.2 | MIT OR Apache-2.0 |
-| windows-targets | 0.42.2 | (no license field) |
+| windows-targets | 0.42.2 | MIT OR Apache-2.0 |
 | windows-targets | 0.52.6 | MIT OR Apache-2.0 |
-| windows-threading | 0.2.1 | (no license field) |
-| windows-version | 0.1.7 | (no license field) |
-| windows_aarch64_gnullvm | 0.42.2 | (no license field) |
+| windows-threading | 0.2.1 | MIT OR Apache-2.0 |
+| windows-version | 0.1.7 | MIT OR Apache-2.0 |
+| windows_aarch64_gnullvm | 0.42.2 | MIT OR Apache-2.0 |
 | windows_aarch64_gnullvm | 0.52.6 | MIT OR Apache-2.0 |
-| windows_aarch64_msvc | 0.42.2 | (no license field) |
+| windows_aarch64_msvc | 0.42.2 | MIT OR Apache-2.0 |
 | windows_aarch64_msvc | 0.52.6 | MIT OR Apache-2.0 |
-| windows_i686_gnu | 0.42.2 | (no license field) |
+| windows_i686_gnu | 0.42.2 | MIT OR Apache-2.0 |
 | windows_i686_gnu | 0.52.6 | MIT OR Apache-2.0 |
 | windows_i686_gnullvm | 0.52.6 | MIT OR Apache-2.0 |
-| windows_i686_msvc | 0.42.2 | (no license field) |
+| windows_i686_msvc | 0.42.2 | MIT OR Apache-2.0 |
 | windows_i686_msvc | 0.52.6 | MIT OR Apache-2.0 |
-| windows_x86_64_gnu | 0.42.2 | (no license field) |
+| windows_x86_64_gnu | 0.42.2 | MIT OR Apache-2.0 |
 | windows_x86_64_gnu | 0.52.6 | MIT OR Apache-2.0 |
-| windows_x86_64_gnullvm | 0.42.2 | (no license field) |
+| windows_x86_64_gnullvm | 0.42.2 | MIT OR Apache-2.0 |
 | windows_x86_64_gnullvm | 0.52.6 | MIT OR Apache-2.0 |
-| windows_x86_64_msvc | 0.42.2 | (no license field) |
+| windows_x86_64_msvc | 0.42.2 | MIT OR Apache-2.0 |
 | windows_x86_64_msvc | 0.52.6 | MIT OR Apache-2.0 |
-| winnow | 0.5.40 | (no license field) |
+| winnow | 0.5.40 | MIT |
 | winnow | 1.0.4 | MIT |
-| winreg | 0.56.0 | (no license field) |
+| winreg | 0.56.0 | MIT |
 | wit-bindgen | 0.57.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
 | writeable | 0.6.4 | Unicode-3.0 |
 | wry | 0.57.1 | Apache-2.0 OR MIT |
-| x11 | 2.21.0 | (no license field) |
-| x11-dl | 2.21.0 | (no license field) |
+| x11 | 2.21.0 | MIT |
+| x11-dl | 2.21.0 | MIT |
 | xxhash-rust | 0.8.19 | BSL-1.0 |
 | yoke | 0.8.4 | Unicode-3.0 |
 | yoke-derive | 0.8.4 | Unicode-3.0 |
-| zbus | 5.19.0 | (no license field) |
-| zbus_macros | 5.19.0 | (no license field) |
-| zbus_names | 4.3.5 | (no license field) |
-| zcheapstr | 1.2.0 | (no license field) |
+| zbus | 5.19.0 | MIT |
+| zbus_macros | 5.19.0 | MIT |
+| zbus_names | 4.3.5 | MIT |
+| zcheapstr | 1.2.0 | MIT |
 | zerocopy | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | zerocopy-derive | 0.8.63 | BSD-2-Clause OR Apache-2.0 OR MIT |
 | zerofrom | 0.1.8 | Unicode-3.0 |
@@ -647,9 +649,9 @@ Regenerate: `python3 tools/licenses.py`.
 | zstd-safe | 7.3.0 | BSD-3-Clause |
 | zstd-safe | 8.2.0 | BSD-3-Clause |
 | zstd-sys | 2.1.2+zstd.1.5.7 | BSD-3-Clause |
-| zvariant | 5.15.1 | (no license field) |
-| zvariant_derive | 5.15.1 | (no license field) |
-| zvariant_utils | 4.2.0 | (no license field) |
+| zvariant | 5.15.1 | MIT |
+| zvariant_derive | 5.15.1 | MIT |
+| zvariant_utils | 4.2.0 | MIT |
 
 ## Unresolved locally (2)
 
