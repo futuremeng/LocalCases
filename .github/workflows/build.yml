@@ -199,8 +199,9 @@ jobs:
           python3 tools/check_dataset.py --dir data/liang-jiecai-incident
 
       - name: 工亡私了 suite matches its manifest and its own gate
-        # 第四语料：gongwang-private-settlement（工亡私了对照评估），带自己的门禁
-        # tools/check_gongwang_suite.py——折价率可算、金额单位、证据分级、登记册
+        # 第四语料：gongwang-private-settlement（工亡私了对照评估），带自己的门禁。
+        # 生成器与门禁脚本已迁数据仓 LocalCasesData/pipeline/gongwang/，
+        # runner 上没有它，门禁在开发机跑（README）；CI 只留 convert/index/check。
         # 分块销项、参数表钉版。参数表 ../OpenLawData 不在 runner 上时它自己打
         # 印原因并跳过折价率检查；本地全量跑才是门禁（README）。
         if: steps.corpus.outputs.present == 'true'
@@ -218,7 +219,8 @@ jobs:
           ./target/release/index${{ matrix.exe }} work/ci-gongwang.toml
           ./target/release/check${{ matrix.exe }} work/ci-gongwang.toml
           python3 tools/check_dataset.py --dir data/gongwang-private-settlement
-          python3 tools/check_gongwang_suite.py --dir data/gongwang-private-settlement
+          # 套件门禁随生成器迁去数据仓：开发机上跑
+          # ../LocalCasesData/pipeline/gongwang/check_gongwang_suite.py --dir data/gongwang-private-settlement
 
       - name: the service answers what the README says it answers
         # needs work/ci.toml, which the import step above builds from the corpus
