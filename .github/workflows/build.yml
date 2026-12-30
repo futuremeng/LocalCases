@@ -46,7 +46,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # The corpus lives in the sister data repo LocalCasesData and this checkout
       # carries no data: on a dev machine `data`/`local_data` resolve through the
@@ -291,7 +291,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # Tauri's system dependencies, the list the README gives for Debian/Ubuntu.
       # Without them the build stops inside a C build script, not in this code.
@@ -368,7 +368,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # A tag is a version claim, so it is checked against the manifests the same
       # way the build script checks the manifests against each other: v0.4.0 on a
