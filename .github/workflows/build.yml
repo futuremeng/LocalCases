@@ -77,7 +77,7 @@ jobs:
       - name: toolchain
         run: rustc --version && cargo --version
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -303,7 +303,7 @@ jobs:
             pkg-config libdbus-1-dev libwebkit2gtk-4.1-dev curl wget file \
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
