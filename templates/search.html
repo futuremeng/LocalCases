@@ -1,0 +1,163 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta
+            http-equiv="Content-Security-Policy"
+            content="default-src 'none'; img-src 'self'; script-src 'none'; style-src 'self'; object-src 'none'; font-src 'none'; form-action 'self'; frame-src 'none'; media-src 'none'; manifest-src 'none'; worker-src 'none';"
+        />
+        <title>裁判文书网</title>
+        <link rel="stylesheet" href="/style.css?v={{env!("CARGO_PKG_VERSION")}}" />
+    </head>
+    <body>
+        <header class="search-header">
+            <nav class="search-nav">
+                <form id="search" action="/" method="get">
+                    <div class="searchbar">
+                        <input
+                            class="search-input"
+                            type="text"
+                            id="search"
+                            name="search"
+                            value="{{ search_meta.search }}"
+                        />
+                        {% if search_meta.enable_vsearch %}
+                        <select class="search-type-select" id="search_type" name="search_type">
+                            <option value="keyword" {% if search_meta.search_type != "vsearch" %} selected {% endif %}>关键词搜索</option>
+                            <option value="vsearch" {% if search_meta.search_type == "vsearch" %} selected {% endif %}>语义搜索</option>
+                        </select>
+                        {% endif %}
+                        <button type="submit" class="search-button">🔍</button>
+                    </div>
+                </form>
+            </nav>{% if search_meta.structured %}
+            <form class="filters" action="/" method="get">
+                <input type="hidden" name="search" value="{{ search_meta.search }}" />
+                <label>法院<input type="text" name="court" value="{{ form.court }}" placeholder="全称" /></label>
+                <label>案件类型<input type="text" name="case_type" value="{{ form.case_type }}" /></label>
+                <label>程序<input type="text" name="procedure_group" value="{{ form.procedure_group }}" placeholder="民事/刑事/行政/执行" /></label>
+                <label>案由<input type="text" name="cause" value="{{ form.cause }}" /></label>
+                <label>法律<input type="text" name="law" value="{{ form.law }}" placeholder="《…》全称" /></label>
+                <label>来源<input type="text" name="source" value="{{ form.source }}" /></label>
+                <label>年份<input type="number" inputmode="numeric" name="year_from" value="{{ form.year_from }}" class="yr" min="1949" max="2100" />–<input type="number" inputmode="numeric" name="year_to" value="{{ form.year_to }}" class="yr" min="1949" max="2100" /></label>
+                <label>裁判日期<input type="date" name="date_from" value="{{ form.date_from }}" class="dt" />–<input type="date" name="date_to" value="{{ form.date_to }}" class="dt" /></label>
+                <label>正文<select name="has_text">
+                    <option value="">不限</option>
+                    <option value="true" {% if form.has_text == "true" %}selected{% endif %}>有</option>
+                    <option value="false" {% if form.has_text == "false" %}selected{% endif %}>无</option>
+                </select></label>
+                <label>最少字数<input type="number" name="min_text_len" value="{{ form.min_text_len }}" class="yr" min="0" step="100" /></label>
+                <label>排序<select name="sort">
+                    <option value="relevance">相关度</option>
+                    <option value="date" {% if form.sort == "date" %}selected{% endif %}>裁判日期</option>
+                    <option value="id" {% if form.sort == "id" %}selected{% endif %}>入库顺序</option>
+                </select></label>
+                <button type="submit" class="filter-button">筛选</button>
+                {% if !chips.is_empty() %}<a class="clear" href="{{ clear_href }}">清空条件</a>{% endif %}
+            </form>
+            {% endif %}
+            <nav class="search-second-nav">
+                <div class="search-type">
+                    <a
+                        href="/help.txt"
+                        target="_blank"
+                        id="help"
+                        title="查看查询语法与使用帮助"
+                        >❓帮助</a
+                    >
+                </div>
+                <div>
+                    <p>
+                        {% if search_meta.search_type =="keyword" %} 找到 {{ search_meta.total }}，{% endif %}{% if search_meta.structured %}
+                        <a class="noline" title="带当前条件导出，最多 10000 条；调整 offset 取更多" href="{{ export_href }}">导出</a>
+                        {% else %}
+                        <a class="noline"
+                            title="最多导出10000条，调整offset参数可获得更多结果，offset=10000，即可获得第10000~20000条结果"
+                            href="/?search={{ search_meta.search }}&offset={{ search_meta.offset }}&export=true&search_type={{ search_meta.search_type }}"
+                        >导出</a>{% endif %}
+                    </p>
+                </div>
+            </nav>
+        </header>
+
+        {% if search_meta.enable_vsearch %}
+            {% if search_meta.search_type == "keyword" %}
+                {% if search_meta.total < 30 %}
+                    {% if !search_meta.search.is_empty() %}
+                    <p class="suggest_vsearch">当前结果较少，建议使用 <a href="/?search={{ search_meta.search }}&search_type=vsearch">语义搜索</a></p>
+                    {% endif %}
+                {% endif %}
+            {% endif %}
+        {% endif %}{% if search_meta.structured %}
+        {% if !chips.is_empty() %}
+        <nav class="chips">
+            <span class="chips-label">已选条件</span>
+            {% for c in chips %}
+            <a class="chip" href="{{ c.href }}" title="移除该条件">{{ c.label }}：{{ c.value }} ✕</a>
+            {% endfor %}
+        </nav>
+        {% endif %}
+        {% if !groups.is_empty() %}
+        <aside class="facets">
+            {% for g in groups %}
+            <section class="facet-group" id="facet-{{ g.name }}">
+                <h4>
+                    {{ g.label }}
+                    {% if g.error_bound > 0 %}<span class="err" title="terms 聚合按段取前 N 个词条，桶计数可能有误差；此处误差上限 {{ g.error_bound }}">≈</span>{% endif %}
+                </h4>
+                <ul>
+                    {% for b in g.buckets %}
+                    <li>
+                        <a class="{% if b.selected %}on{% endif %}" href="{{ b.href }}" title="{% if b.selected %}点击移除此值{% else %}点击加入此值，同组内多个值之间是或关系{% endif %}">{{ b.key }}</a>
+                        <span class="cnt">{{ b.count }}{% if b.approximate %}<span class="err" title="该桶计数可能有误差">±</span>{% endif %}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% if g.other > 0 %}<p class="info">其余桶合计 {{ g.other }} 篇</p>{% endif %}
+                <p class="facet-size"><a href="{{ g.more_href }}">更多</a> · <a href="{{ g.fewer_href }}">更少</a></p>
+            </section>
+            {% endfor %}
+        </aside>
+        {% endif %}
+        {% endif %}
+
+        <main class="search-results">
+            {% for case in cases %}
+            <div class="search-result-text">
+                <a class="nounderline" href="/case/{{case.id}}">
+                    <h3 class="underlineonhover">{{ case.case_name }}</h3>
+                </a>
+                <p class="info">
+                    {{ case.judgment_date }} - {{ case.case_type }} - {{
+                    case.procedure }}
+                </p>
+                <p>{{ case.preview }}</p>
+                <p class="info">{{ case.case_id}} - {{ case.court }}</p>
+            </div>
+            {% endfor %}
+        </main>
+
+        <div class="pagination">
+            {% if search_meta.structured %}
+                {% if cases.len() >= 20 %}
+                    {% if !prev_href.is_empty() %}<a href="{{ prev_href }}">上一页</a>&nbsp;&nbsp;&nbsp;&nbsp;{% endif %}
+                    <a href="{{ next_href }}">下一页</a>
+                    {% if !cursor_href.is_empty() %}&nbsp;&nbsp;&nbsp;&nbsp;<a href="{{ cursor_href }}" title="按入库 id 游标继续（sort=id&amp;id_gt=…），不受 offset 上限限制">游标下一页</a>{% endif %}
+                {% endif %}
+            {% else %}{% if cases.len() >= 20 %} {% if search_meta.offset >= 20 %}
+            <a href="/?search={{ search_meta.search }}&offset={{ search_meta.offset - 20 }}&search_type={{ search_meta.search_type }}">上一页</a
+            >&nbsp;&nbsp;&nbsp;&nbsp; {% endif %}
+            <a href="/?search={{ search_meta.search }}&offset={{ search_meta.offset + 20 }}&search_type={{ search_meta.search_type }}">下一页</a>
+            {% endif %}{% endif %}
+        </div>
+        <footer>
+            <p>
+                GitHub:
+                <a href="https://github.com/futuremeng/LocalCases"
+                    >https://github.com/futuremeng/LocalCases</a
+                >
+            </p>
+        </footer>
+    </body>
+</html>

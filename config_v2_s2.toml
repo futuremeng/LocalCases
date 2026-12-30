@@ -1,0 +1,15 @@
+# second v2 sample: two years (2011 + 2012) so year/date ranges actually discriminate.
+db = "fjall_v2_s2"
+index_path = "search_index_v2_s2"
+index_with_full_text = false
+index_schema_version = 2
+addr = "127.0.0.1:5004"
+export_limit = 10000
+max_results = 50000
+raw_data_path = "sample_data2"
+
+# Search-page facet sidebar: cheap groups by default. A `law` facet costs
+# ~2.5 s per page over the full corpus, so it is only computed when the request
+# names it (group_by=law).
+page_facets = ["court", "year", "case_type", "procedure_group"]
+page_facet_size = 8

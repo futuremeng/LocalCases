@@ -187,8 +187,6 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://127.0.0.1:5001")
     ap.add_argument("--raw", default="sample_data")
-    ap.add_argument("--export-limit", type=int, default=10000,
-                    help="the export_limit of the library being verified")
     args = ap.parse_args()
 
     gt = scan(args.raw)
@@ -248,18 +246,12 @@ def main():
             total(args.base, date_from=year, date_to=year),
         )
 
-    if top_courts and gt["years"]:
-        court, year = top_courts[0], sorted(gt["years"])[-1]
-        check(
-            f"conjunction court+year ({court}, {year})",
-            gt["court_year"][(court, year)],
-            total(args.base, court=court, year_from=year, year_to=year),
-        )
-    else:
-        # A corpus whose documents carry no 裁判日期 (the bundled 公报 and 指导案例
-        # corpora publish a 发布日期 or an issue, not a judgment date) has no
-        # date facet to verify. Saying so beats inventing a year to filter on.
-        check("date facet not applicable to this corpus", True, True)
+    court, year = top_courts[0], sorted(gt["years"])[-1]
+    check(
+        f"conjunction court+year ({court}, {year})",
+        gt["court_year"][(court, year)],
+        total(args.base, court=court, year_from=year, year_to=year),
+    )
 
     # facets: sums and cross-checks against filters
     facets = api(args.base, "/api/facets", group_by="court", size="1000")["facets"]["court"]
@@ -295,10 +287,7 @@ def main():
 
     # sorting
     by_date = api(args.base, "/api/search", sort="date")["cases"][0]
-    # With no 裁判日期 anywhere in the corpus, every document ties on the date and
-    # the first row of a date sort carries the empty string, not a missing value.
-    check("sort=date first judgment_date", gt["max_date"] or "",
-          by_date["judgment_date"])
+    check("sort=date first judgment_date", gt["max_date"], by_date["judgment_date"])
     by_id = api(args.base, "/api/search", sort="id")["cases"]
     check("sort=id first id", 1, by_id[0]["id"])
     check("sort=id ascending", len(by_id), by_id[-1]["id"])
@@ -317,18 +306,8 @@ def main():
     page2 = api(
         args.base, "/api/search", sort="id", export="true", id_gt=page1[-1]["id"]
     )["cases"]
-    # A page is export_limit rows, or the whole corpus when the corpus is
-    # smaller — which the bundled corpora are. Asserting 10000 here would only
-    # ever be true of the 1.54 GB sample this tool grew up on.
-    want = min(args.export_limit, gt["kept"])
-    check("cursor page size", want, len(page1))
-    check("cursor pages ordered", True, page1[-1]["id"] < page2[0]["id"] if page2 else True)
-    check(
-        "cursor past the end returns nothing",
-        0,
-        len(api(args.base, "/api/search", sort="id", export="true",
-                id_gt=gt["kept"] + 1000)["cases"]),
-    )
+    check("cursor page sizes", (10000, 10000), (len(page1), len(page2)))
+    check("cursor pages ordered", True, page1[-1]["id"] < page2[0]["id"])
 
     # keyword + filter combination
     kw = "合同"
@@ -349,16 +328,16 @@ def main():
         covered <= kw_total,
     )
 
-    # the record endpoint: the engine returns the stored row verbatim, so markup
-    # can only ever be introduced by the front-end. What matters here is that the
-    # row, its derived facts and its id all come back intact.
+    # detail page: stored text must be escaped; paragraphs rebuilt with <br>
     case_id = by_id[0]["id"]
-    rec = api(args.base, f"/api/case/{case_id}")
-    body = rec["record"]["全文"]
-    check("record endpoint returns 全文", True, bool(body.strip()))
-    check("record endpoint returns 案号", True, bool(rec["record"]["案号"].strip()))
-    check("record endpoint carries derived facts", True, "judgment_days" in rec.get("derived", {}))
-    check("record id matches the request", case_id, rec["id"])
+    with urllib.request.urlopen(f"{args.base}/case/{case_id}", timeout=120) as r:
+        html = r.read().decode("utf-8")
+    m = re.search(r'class="full_text"[^>]*>(.*?)</div>', html, re.S)
+    body = m.group(1) if m else ""
+    check("detail page has content", True, bool(body.strip()))
+    check("detail page free of <p> wrappers", False, "<p>" in body)
+    check("detail page rebuilds paragraphs", True, "<br>" in body)
+    check("detail page: <br> is the only tag", [], re.findall(r"<(?!br>)[a-zA-Z/]", body))
 
     width = max(len(c[0]) for c in checks)
     failed = 0
@@ -367,12 +346,11 @@ def main():
             failed += 1
         print(f"{'PASS' if ok else 'FAIL'}  {name.ljust(width)}  expected={expected!r} actual={actual!r}")
     print(f"\n{len(checks) - failed}/{len(checks)} checks passed")
-    span = "%d-%d" % (min(gt["years"]), max(gt["years"])) if gt["years"] else "none"
     print(
         f"ground truth: kept={gt['kept']} dup={gt['dup']} empty_text={gt['empty_text']} "
         f"html={gt['html_text']} groups={len([k for k in gt['proc_groups'] if k])} "
         f"courts={len(gt['courts'])} case_types={len(gt['case_types'])} laws={len(gt['laws'])} "
-        f"years={span}"
+        f"years={min(gt['years'])}-{max(gt['years'])}"
     )
     return 1 if failed else 0
 

@@ -1,40 +1,43 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, sync::LazyLock};
+use std::{fs::read_to_string, sync::LazyLock};
 
-/// Read once, shared by every binary in the process.
-pub static CONFIG: LazyLock<Config> = LazyLock::new(Config::from_args);
+pub static CONFIG: LazyLock<Config> = LazyLock::new(Config::load_config);
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Config {
-    /// fjall library directory
     pub db: String,
-    /// tantivy index directory
     pub index_path: String,
-    /// address the local search service listens on
-    pub addr: String,
-    /// index 全文 as well. Off by default: it multiplies the index size for no
-    /// measured query win, since the text is in the library either way.
-    #[serde(default)]
     pub index_with_full_text: bool,
-    /// directory of imported source files (`*.zip`, each holding CSV members)
+    pub addr: String,
     pub raw_data_path: Option<String>,
-    /// row cap for `export=true`
     pub export_limit: Option<usize>,
-    /// deepest `offset` the service will serve, so a stray page number cannot
-    /// make tantivy walk the whole result set
     pub max_results: Option<usize>,
+    /// Facet groups the search page shows when the request named none. Default:
+    /// court, year, case_type, procedure_group. `law` over the full corpus adds
+    /// ~2.5 s to every page, so it is not in the default set.
+    #[serde(default)]
+    pub page_facets: Option<Vec<String>>,
+    /// Facet buckets per group on the search page (API default stays 20).
+    #[serde(default)]
+    pub page_facet_size: Option<usize>,
+    #[cfg(feature = "vsearch")]
+    pub qdrant_grpc: String,
+    #[cfg(feature = "vsearch")]
+    pub embedding_model: u8,
+    #[cfg(feature = "vsearch")]
+    pub collection_name: String,
 }
 
 impl Config {
-    /// `LOCALCASES_CONFIG`, else the first argument, else `config.toml` next to
-    /// the binary. The desktop shell sets the variable; the CLI passes an argument.
-    fn from_args() -> Config {
-        let path = std::env::var("LOCALCASES_CONFIG")
+    fn load_config() -> Config {
+        // LOCALCASES_CONFIG 环境变量优先（desktop shell 用），其次命令行参数，
+        // 最后二进制旁 config.toml（2026-12-30 两仓合一：Mac 系装载序保留）
+        let cfg_file = std::env::var("LOCALCASES_CONFIG")
             .ok()
             .filter(|p| !p.trim().is_empty())
             .or_else(|| std::env::args().nth(1))
             .unwrap_or_else(|| "config.toml".to_owned());
-        let text = fs::read_to_string(&path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
-        basic_toml::from_str(&text).unwrap_or_else(|e| panic!("invalid {path}: {e}"))
+        let config: Config = basic_toml::from_str(&read_to_string(cfg_file).unwrap()).unwrap();
+        config
     }
 }

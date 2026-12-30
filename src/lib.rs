@@ -36,6 +36,8 @@ pub mod v2 {
     pub const P_PROGRESS: &str = "progress";
     /// counters behind the import report (rows, kept, duplicates, empty 全文, …)
     pub const P_STATS: &str = "stats";
+    /// single meta row: schema version, id counter, …（100 系 8500 万服务约定）
+    pub const P_META: &str = "meta";
 }
 
 /// The service state. `library` is declared last on purpose: Rust drops
@@ -71,4 +73,75 @@ pub fn record_partition_options() -> PartitionCreateOptions {
                 .separation_threshold(1_024)
                 .file_target_size(128_000_000),
         )
+}
+
+// ── 100 系 8500 万服务面（2026-12-30 两仓合一并入；与语料系共存于一个 lib）──
+pub mod controller;
+pub mod tantivy;
+
+pub use controller::{api_facets, api_search, case, help, search, style};
+pub use tantivy::Tan;
+
+#[cfg(feature = "vsearch")]
+use qdrant_client::Qdrant;
+
+use bincode::{Decode, Encode};
+use serde::{Deserialize, Serialize};
+
+/// 8500 万服务的进程状态（100 系 main.rs/controller.rs 用）。原名 AppState，
+/// 与语料系 AppState 撞名，改名 ServiceState——controller.rs/main.rs 的
+/// `use crate::{AppState…}` 已就地改 `ServiceState as AppState`。
+#[derive(Clone)]
+pub struct ServiceState {
+    pub db: PartitionHandle,
+    pub searcher: Arc<tantivy::Searcher>,
+    #[cfg(feature = "vsearch")]
+    pub qclient: Qdrant,
+}
+
+/// 100 系 v2 分区写路径调优（convert_v2/index_v2 用）。
+pub fn kv_sep_partition_option() -> PartitionCreateOptions {
+    PartitionCreateOptions::default()
+        .max_memtable_size(128_000_000)
+        .with_kv_separation(
+            KvSeparationOptions::default()
+                .separation_threshold(750)
+                .file_target_size(256_000_000),
+        )
+}
+
+/// 一行原始文书（15 列原样）——100 系 controller 反序列化用，
+/// 保留上游 cncases 的字段命名与注释掉的历史字段。
+#[derive(Debug, Encode, Decode, Serialize, Deserialize)]
+pub struct Case {
+    #[serde(rename = "原始链接")]
+    pub doc_id: String,
+    #[serde(rename = "案号")]
+    pub case_id: String,
+    #[serde(rename = "案件名称")]
+    pub case_name: String,
+    #[serde(rename = "法院")]
+    pub court: String,
+    // #[serde(rename = "所属地区")]
+    // pub region: String,
+    #[serde(rename = "案件类型")]
+    pub case_type: String,
+    // #[serde(rename = "案件类型编码")]
+    // case_type_code: String,
+    // #[serde(rename = "来源")]
+    // source: String,
+    #[serde(rename = "审理程序")]
+    pub procedure: String,
+    #[serde(rename = "裁判日期")]
+    pub judgment_date: String,
+    #[serde(rename = "公开日期")]
+    pub public_date: String,
+    #[serde(rename = "当事人")]
+    pub parties: String,
+    #[serde(rename = "案由")]
+    pub cause: String,
+    #[serde(rename = "法律依据")]
+    pub legal_basis: String,
+    #[serde(rename = "全文")]
+    pub full_text: String,
 }

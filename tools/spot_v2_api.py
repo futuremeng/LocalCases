@@ -153,19 +153,14 @@ def main():
             bucket["doc_count"] <= exact <= bucket["doc_count"] + bound,
         )
 
-    # 7. the record endpoint hands back the imported row verbatim. The engine
-    # never renders markup, so escaping is entirely the front-end's job — what is
-    # worth checking here is that the row and its derived facts are both there.
+    # 7. the 正文 block comes back escaped: only <br> is allowed inside it
     for cid in (1, everything // 2, everything):
-        d = api(args.base, f"/api/case/{cid}")
-        row = d["record"]
-        ok = bool(row.get("全文", "").strip()) and bool(row.get("案号", "").strip())
-        check(f"/api/case/{cid} row verbatim (全文 + 案号 present)", True, ok)
-        check(
-            f"/api/case/{cid} derived facts attached",
-            True,
-            isinstance(d.get("derived"), dict) and "judgment_days" in d["derived"],
-        )
+        with urllib.request.urlopen(f"{args.base}/case/{cid}", timeout=120) as r:
+            page = r.read().decode("utf-8", "replace")
+        body = re.search(r'class="full_text"[^>]*>(.*?)</div>', page, re.S)
+        body = body.group(1) if body else ""
+        ok = bool(body.strip()) and "<p" not in body and "<script" not in body and "<div" not in body
+        check(f"/case/{cid} body present and escaped", True, ok)
 
     failed = 0
     print()

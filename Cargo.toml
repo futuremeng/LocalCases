@@ -3,9 +3,9 @@ name = "localcases"
 version = "0.3.3"
 edition = "2024"
 rust-version = "1.92"
-description = "Offline search over your own case corpus (court judgments), with exact filters and facets"
+description = "LocalCases: offline search over court-judgment corpora — 语料套件工具链＋8500 万全量服务（两仓合一 2026-12-30）"
 license = "Apache-2.0"
-repository = "https://github.com/futuremeng/localcases"
+repository = "https://github.com/futuremeng/LocalCases"
 publish = false
 
 # The desktop shell is a separate crate: it pulls in GUI system libraries that the
@@ -14,6 +14,7 @@ publish = false
 exclude = ["desktop"]
 
 [dependencies]
+askama = { version = "0.16" }
 axum = { version = "0.8.9", features = [
     "http2",
     "query",
@@ -25,6 +26,10 @@ basic-toml = "*"
 bincode = "2.0.1"
 csv = "1"
 fast2s = "0.3.1"
+fastembed = { version = "7", features = [
+    "hf-hub-rustls-tls",
+    "ort-download-binaries",
+], default-features = false, optional = true }
 fjall = { version = "2.11.2", default-features = false, features = [
     "single_writer_tx",
     "miniz",
@@ -32,6 +37,7 @@ fjall = { version = "2.11.2", default-features = false, features = [
 getrandom = "0.3"
 indexmap = "2"
 jiff = { version = "0.2", default-features = false, features = ["std"] }
+qdrant-client = { version = "=1.18", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
@@ -57,6 +63,10 @@ tracing = { version = "0.1", features = [
 ] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[features]
+default = []
+vsearch = ["fastembed", "qdrant-client"]
 
 [target.'cfg(not(target_os = "windows"))'.dependencies]
 tikv-jemallocator = "0.7"

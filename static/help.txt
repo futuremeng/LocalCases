@@ -1,0 +1,147 @@
+
+### 关键词查询语法简明指南
+
+可用字段一览：
+
+字段名           | 说明          | 类型
+----------------|--------------|--------
+case_id         | 案件编号      | 文本
+case_name       | 案件名称      | 文本
+court           | 法院         | 文本
+case_type       | 案件类型      | 文本
+procedure       | 审理程序      | 文本
+judgment_date   | 判决日期      | 文本
+year            | 年份         | 数字
+month           | 月份         | 数字
+day             | 日期         | 数字
+public_date     | 公开日期      | 文本
+parties         | 当事人       | 文本
+cause           | 案由         | 文本
+legal_basis     | 法律依据      | 文本
+full_text       | 全文         | 文本
+
+-----------------------------
+
+⚠️ 注意：查询语法中的所有标点符号（如冒号、引号、括号等）必须使用英文半角格式。
+
+多字段组合示例：
+
+示例 1：
+case_name:离婚 AND court:中级人民法院
+
+示例 2：
+cause:交通事故 OR procedure:二审
+
+示例 3：
+court:上海 AND -cause:合同
+
+示例 4：
+court:高级人民法院 AND (full_text:侵权 OR full_text:赔偿)
+
+示例 5：
+case_name:"抚养 纠纷" AND year:[2021 TO 2023]
+
+-----------------------------
+
+查询语法说明：
+
+1. 基本关键词搜索：
+离婚 判决
+说明：在所有默认字段中查找“离婚”或“判决”
+
+2. 指定字段搜索：
+case_name:离婚
+说明：仅匹配案件名称中包含“离婚”的文档
+
+case_name:离婚 判决
+说明：等价于 case_name:离婚 AND 判决（字段只作用于第一个词）
+
+3. 布尔逻辑组合：
+case_type:民事 AND court:上海
++court:上海 -cause:合同
+说明：使用 AND / OR 或 +（必须）/ -（排除）组合逻辑
+
+4. 精确短语查询：
+case_name:"离婚 纠纷"
+说明：匹配“离婚纠纷”连续出现的文档
+
+5. 范围查询（数字 / 日期）：
+year:[2020 TO 2023]
+说明：[] 包含边界；{} 排除边界
+
+6. 集合查询（IN）：
+court: IN [北京 上海 广州]
+说明：等价于 court:北京 OR court:上海 OR court:广州
+
+7. 加权查询（Boost）：
+case_type:刑事^2.0 OR 民事^0.5
+说明：提高包含“刑事”文档的得分
+
+更多语法详见：
+https://docs.rs/tantivy/latest/tantivy/query/struct.QueryParser.html
+
+-----------------------------
+
+### 语义搜索说明（如果已开启）
+
+因服务器资源限制，仅对刑事案件开启。
+
+语义搜索通过向量匹配技术，对某些查询结果较好，如：
+
+北京动物保护
+
+关键词查询和语义搜索结果非常不同。
+
+-----------------------------
+
+导出功能：
+最多导出10000条，调整offset参数可获得更多结果，offset=10000，即可获得第10000~20000条结果。如：
+https://caseopen.org/?search=%E6%8B%90%E5%8D%96&offset=10000&search_type=keyword&export=true
+
+-----------------------------
+
+api:
+
+/api/search?search=拐卖妇女儿童
+
+可选参数：
+- search_type: keyword（默认关键词搜索）/ vsearch（语义搜索，刑事案件可用）
+- offset: 偏移量，默认0
+
+如：/api/search?search=拐卖妇女儿童&search_type=vsearch&offset=100
+-----------------------------
+
+### 结构化筛选参数（v2 索引；检索页的筛选表单就是这些参数）
+
+参数名                          | 含义              | 说明
+-------------------------------|------------------|------------------
+court                         | 法院              | 全称精确匹配
+region                        | 地区              | 由省/市法院名派生
+cause                         | 案由              | 精确匹配
+case_type / case_type_code    | 案件类型 / 类型码  |
+procedure                     | 审理程序          | 原值
+procedure_group               | 程序大类          | 民事/刑事/行政/执行等
+procedure_kind                | 程序细分          | 一审/二审/再审等
+source                        | 来源              |
+court_code                    | 法院代码          |
+year_from / year_to           | 裁判年份区间      | 含端点
+date_from / date_to           | 裁判日期区间      | YYYY-MM-DD，也可只写年份
+pub_from / pub_to             | 公开日期区间      | 同上
+has_text=true|false           | 是否有正文        |
+has_html=true|false           | 正文是否含标记     |
+min_text_len / max_text_len   | 正文字数区间      |
+sort=relevance|date|id        | 排序              | 默认 relevance，与旧版排序一致
+group_by=court,year           | 分面统计字段       | 页面侧栏 / /api/facets
+size                          | 分面桶数          | 页面默认 8，接口默认 20
+id_gt                         | 入库 id 游标      | 配合 sort=id，不受 offset 上限限制
+
+说明：
+
+1. 同一个参数用逗号分隔表示“或”（court=A市法院,B市法院），不同参数之间是“且”。
+2. 过滤是精确匹配（不走分词），所以法院、案由、法律要写全称；模糊词仍用关键词检索。
+3. 分面桶的计数来自 terms 聚合，长尾桶可能有误差；接口会同时返回
+   doc_count_error_upper_bound 和 sum_other_doc_count，做图表时请带上。
+4. /api/search 加 group_by 会一并返回分面；/api/facets 只返回分面（不取文档）。
+5. 检索页同一组可以点多个值，叠加成“或”（地址里是一个参数 court=A,B）；再点一次
+   那个值、或点条件标签上的 ✕，只去掉这一个值。侧栏默认显示 法院 / 年份 /
+   案件类型 / 程序 四组，每组 8 个桶（服务端配置 page_facets、page_facet_size 可改）。
