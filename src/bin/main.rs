@@ -1,6 +1,6 @@
 use axum::{Router, http::StatusCode, routing::get};
 use localcases::{
-    CONFIG, ServiceState as AppState, Tan, api_facets, api_search, case, help,
+    CONFIG, ServiceState as AppState, Tan, api_case_groups, api_facets, api_search, case, help,
     kv_sep_partition_option, search, style,
 };
 
@@ -63,6 +63,7 @@ async fn main() {
         .route("/help.txt", get(help))
         .route("/api/search", get(api_search))
         .route("/api/facets", get(api_facets))
+        .route("/api/case_groups", get(api_case_groups))
         .layer(middleware_stack)
         .with_state(app_state);
 

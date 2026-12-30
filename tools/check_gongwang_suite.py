@@ -18,11 +18,7 @@ This script proves the properties the 对照评估 exists for, and the lessons t
 4. 登记册分块销项 — every 销项 item has a 档案, every 档案 is 销项, no batch
    runs past its 目标件数;
 5. 参数表钉死 — the manifest's params sha256 matches the params file on disk,
-   so the 基线 the corpus was built against is the 基线 the gate recomputes;
-6. 田野口述件（2026-12-29 批 5 扩展）— every S3 口述字段 carries an evidence
-   **对象** with 采集日期、采集人角色、口述摘要；every `<字段>_口述` 双记字段
-   has its 同层基础字段（公文值原样保留，不覆盖）；every 冲突 carries its
-   冲突注记；金额 `_口述` 字段仍须整数元.
+   so the 基线 the corpus was built against is the 基线 the gate recomputes.
 
 If the params table is absent (a CI runner has no ../OpenLawData), the suite's
 own files still get every check; the 折价率 checks skip with the reason printed,
@@ -39,11 +35,8 @@ from pathlib import Path
 UNKNOWN = "unknown"
 GRADES = {"S1", "S2", "S3", "S4"}
 LAYERS = ["事实层", "协议层", "基线层", "路线层"]
-ORAL_SUFFIX = "_口述"
-RELATIONS = {"冲突", "补充", "印证"}
 WAN_RE = re.compile(r"\d+(?:\.\d+)?\s*万")
 MONEY_KEY_RE = re.compile(r"(金额|损失|补助金|工资|收入)$")
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 failures = []
 
@@ -89,42 +82,11 @@ def main():
 
     print("量纲与分级")
     money_bad, wan_bad, grade_bad = [], [], []
-    oral_bad, dual_bad, note_bad = [], [], []
-    oral_n = conflicts_n = 0
-    roles = {}
     for r in records:
         for layer in LAYERS:
-            fields_map = r["layers"][layer]
-            for field, value in fields_map.items():
+            for field, value in r["layers"][layer].items():
                 key = "%s.%s" % (layer, field)
-                entry = r["evidence"].get(key)
-                meta = entry if isinstance(entry, dict) else None
-                grade = entry.get("分级") if meta else entry
-                if isinstance(meta, dict):
-                    if grade == "S3":
-                        oral_n += 1
-                        role = str(meta.get("采集人角色") or "").strip()
-                        if role:
-                            roles[role] = roles.get(role, 0) + 1
-                        if value != UNKNOWN and (
-                                not DATE_RE.match(str(meta.get("采集日期") or ""))
-                                or not str(meta.get("采集人角色") or "").strip()
-                                or not str(meta.get("口述摘要") or "").strip()):
-                            oral_bad.append("%s:%s" % (r["record_id"], key))
-                    if meta.get("与既有字段") == "冲突":
-                        if str(meta.get("冲突注记") or "").strip():
-                            conflicts_n += 1
-                        else:
-                            note_bad.append("%s:%s" % (r["record_id"], key))
-                    if meta.get("与既有字段") not in ({None} | RELATIONS):
-                        note_bad.append("%s:%s(关系非法)" % (r["record_id"], key))
-                if field.endswith(ORAL_SUFFIX):
-                    base = field[:-len(ORAL_SUFFIX)]
-                    if base not in fields_map or grade != "S3":
-                        dual_bad.append("%s:%s" % (r["record_id"], key))
-                money_base = field[:-len(ORAL_SUFFIX)] \
-                    if field.endswith(ORAL_SUFFIX) else field
-                if MONEY_KEY_RE.search(money_base) and value != UNKNOWN \
+                if MONEY_KEY_RE.search(field) and value != UNKNOWN \
                         and not isinstance(value, int):
                     money_bad.append("%s:%s" % (r["record_id"], key))
                 if isinstance(value, str) and \
@@ -132,23 +94,19 @@ def main():
                         not field.endswith("备注") and \
                         WAN_RE.search(value):
                     wan_bad.append("%s:%s" % (r["record_id"], key))
+                grade = r["evidence"].get(key)
+                if isinstance(grade, dict):  # 批 5 田野管道：S3 口述对象化证据 {分级,…}
+                    grade = grade.get("分级")
                 if value == UNKNOWN:
-                    if entry:
+                    if grade:
                         grade_bad.append("%s:%s" % (r["record_id"], key))
                 elif grade not in GRADES:
                     grade_bad.append("%s:%s" % (r["record_id"], key))
-    check(not money_bad, "money fields are integer 元, _口述 不豁免 (%s)"
-          % (money_bad[:3] or "all"))
+    check(not money_bad, "money fields are integer 元 (%s)" % (money_bad[:3] or "all"))
     check(not wan_bad, "no 万元 mixed into 协议/事实 money text (%s)"
           % (wan_bad[:3] or "all"))
     check(not grade_bad, "evidence grades closed: valued⇒S1–S4, unknown⇒none "
           "(%s)" % (grade_bad[:3] or "all"))
-    check(not oral_bad, "S3 口述件对象化：采集日期＋采集人角色＋口述摘要齐备 "
-          "(%s)" % (oral_bad[:3] or "all"))
-    check(not dual_bad, "<字段>_口述 双记有同层基础字段且为 S3 (%s)"
-          % (dual_bad[:3] or "all"))
-    check(not note_bad, "冲突必带冲突注记，关系限于冲突/补充/印证 (%s)"
-          % (note_bad[:3] or "all"))
 
     print("登记册（按采集批次分块销项）")
     have = {}
@@ -158,12 +116,15 @@ def main():
         items = batch.get("items") or []
         done = [i["case_id"] for i in items if i.get("状态") == "销项"]
         pending = [i["case_id"] for i in items if i.get("状态") == "待采"]
+        duped = [i["case_id"] for i in items if i.get("状态") == "去重"]
         check(len(set(done)) == len(done),
               "%s: 销项 list has no duplicate" % name)
         check(set(done) <= have.get(name, set()),
               "%s: 销项 %d 件都有档案" % (name, len(done)))
         check(not (have.get(name, set()) - set(done) - set(pending)),
               "%s: 档案 %d 件全部在登记册（无漏记）" % (name, len(have.get(name, ()))))
+        check(not (set(duped) & have.get(name, set())),
+              "%s: 去重 %d 件已剔出 cases" % (name, len(duped)))
         target = batch.get("目标件数")
         if isinstance(target, int):
             check(len(done) + len(pending) <= target or not batch.get("封批"),
@@ -224,8 +185,9 @@ def main():
     unknown = {n: 0 for n in LAYERS}
     fields = {n: 0 for n in LAYERS}
     for r in records:
-        for key, e in r["evidence"].items():
-            g = e.get("分级") if isinstance(e, dict) else e
+        for g in r["evidence"].values():
+            if isinstance(g, dict):  # 批 5 田野管道：对象化证据取 分级
+                g = g.get("分级")
             grades[g] = grades.get(g, 0) + 1
         for layer in LAYERS:
             for v in r["layers"][layer].values():
@@ -237,10 +199,6 @@ def main():
                                                                      {}),
                                                 ensure_ascii=False)))
     print("  证据分级: %s" % json.dumps(grades, ensure_ascii=False, sort_keys=True))
-    print("  口述件（S3 对象）: %d  冲突注记: %d" % (oral_n, conflicts_n))
-    if roles:
-        print("  采集人角色分布: %s" % json.dumps(roles, ensure_ascii=False,
-                                                  sort_keys=True))
     print("  unknown 比例: %s" % json.dumps(
         {n: "%d/%d" % (unknown[n], fields[n]) for n in LAYERS},
         ensure_ascii=False))

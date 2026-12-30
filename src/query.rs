@@ -108,6 +108,12 @@ fn as_days(key: &str, raw: Option<&String>) -> Result<Option<i64>, String> {
 /// The legacy parameters (`search`, `offset`, `export`, `search_type`) keep
 /// their exact meaning; the rest are the structured layer. Unknown parameters
 /// are ignored, so old clients are unaffected.
+/// GET /api/case_groups 的查询参数（案级 facet 清单）。
+#[derive(Debug, Default, Deserialize)]
+pub struct CaseGroupsQuery {
+    pub size: Option<usize>,
+}
+
 #[derive(Debug, Default, Clone, Deserialize)]
 pub struct SearchParams {
     pub search: Option<String>,
@@ -137,6 +143,8 @@ pub struct SearchParams {
     pub min_text_len: Option<String>,
     pub max_text_len: Option<String>,
     pub id_gt: Option<String>,
+    /// 案级 facet（2026-12-30）：case_group_id，离线批处理映射过滤
+    pub case_group: Option<String>,
 
     /// `relevance` (default, byte-identical to the v1 ranking), `date`, `id`
     pub sort: Option<String>,

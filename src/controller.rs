@@ -41,6 +41,44 @@ use crate::{CONFIG, Case, CaseV2, ServiceState as AppState};
 static EXPORT_LIMIT: LazyLock<usize> = LazyLock::new(|| CONFIG.export_limit.unwrap_or(10000));
 static MAX_RESULTS: LazyLock<usize> = LazyLock::new(|| CONFIG.max_results.unwrap_or(50000));
 
+// ---- 案级 facet（2026-12-30 主人拍板，8500 万离线批处理产物，零索引重构）----
+// case-groups.jsonl 每行 {case_group_id, members[doc_key], count}，由
+// /mnt/data/gw_work/group_v2.py 离线生成；查询时 doc_key 经 ids 分区解析为
+// 内部 id 后作为 Should 子句 AND 进过滤——不动 tantivy 索引一分一毫。
+static CASE_GROUPS: LazyLock<std::collections::HashMap<String, Vec<String>>> =
+    LazyLock::new(|| {
+        let mut map = std::collections::HashMap::new();
+        let Some(path) = CONFIG.case_group_map.as_deref() else {
+            return map;
+        };
+        let Ok(text) = std::fs::read_to_string(path) else {
+            info!("case_group_map {path} not readable; case_group facet off");
+            return map;
+        };
+        for line in text.lines() {
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else {
+                continue;
+            };
+            if let (Some(g), Some(members)) = (v.get("case_group_id"), v.get("members")) {
+                if let (Some(g), Some(members)) = (g.as_str(), members.as_array()) {
+                    let keys: Vec<String> = members
+                        .iter()
+                        .filter_map(|m| m.as_str().map(str::to_owned))
+                        .collect();
+                    if !keys.is_empty() {
+                        map.insert(g.to_owned(), keys);
+                    }
+                }
+            }
+        }
+        info!("case_group facet: {} groups loaded", map.len());
+        map
+    });
+
+/// doc_key → 内部 id（ids 分区，u32 大端）。与主进程共读同一 keyspace。
+static CASE_GROUP_IDS: LazyLock<Option<fjall::Keyspace>> =
+    LazyLock::new(|| fjall::Config::new(CONFIG.db.as_str()).open().ok());
+
 /// Decode one record from the `cases` partition into the page shape. Records are
 /// the v2 shape: all 15 raw columns with 全文 verbatim, so `doc_id` comes from
 /// 原始链接 (the doc key).
@@ -678,8 +716,43 @@ async fn search_cases_inner(
     let mut facets: Option<serde_json::Value> = None;
     // A structured-only request (no keyword) is a real query: filters, facet
     // groups and explicit sorting must all trigger it. vsearch still needs text.
-    let structured_request = !filters.is_empty() || !groups.is_empty() || input.sort.is_some();
-    if !search.trim().is_empty() || (structured_request && search_type == "keyword") {
+    // 案级 facet（2026-12-30 主人拍板，零索引重构）：case_group 是独立取件
+    // 路径——离线批处理映射 gid→doc_keys，经 ids 分区解析为内部 id 后直接
+    // 取件分页，不经 tantivy 查询（id 字段 STORED|FAST 未索引，TermQuery
+    // 走不通；独立路径与关键字/过滤不叠加，带关键字时 400）。
+    if let Some(gid) = input.case_group.as_deref() {
+        if !search.trim().is_empty() || !filters.is_empty() {
+            return Err((
+                StatusCode::BAD_REQUEST,
+                "case_group cannot combine with search/filters (v1)".to_owned(),
+            ));
+        }
+        if !CASE_GROUPS.contains_key(gid) {
+            return Err((StatusCode::BAD_REQUEST, format!("unknown case_group {gid}")));
+        }
+        let members = CASE_GROUPS.get(gid).unwrap();
+        let keyspace = CASE_GROUP_IDS.as_ref().ok_or((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "ids partition unavailable".to_owned(),
+        ))?;
+        let ids_part = keyspace
+            .open_partition(crate::v2::P_IDS, fjall::PartitionCreateOptions::default())
+            .map_err(|e| (StatusCode::SERVICE_UNAVAILABLE, e.to_string()))?;
+        let mut set: Vec<u32> = Vec::with_capacity(members.len());
+        for key in members {
+            if let Ok(Some(v)) = ids_part.get(key.as_bytes()) {
+                if let Ok(b) = v.as_ref().try_into() {
+                    set.push(u32::from_be_bytes(b));
+                }
+            }
+        }
+        set.sort_unstable();
+        total = set.len();
+        ids = set.into_iter().skip(offset).take(limit).collect();
+    } else if !search.trim().is_empty()
+        || (!filters.is_empty() || !groups.is_empty() || input.sort.is_some())
+            && search_type == "keyword"
+    {
         let search = fast2s::convert(&search);
         if search_type == "keyword" {
             let searcher = state.searcher.reader.searcher();
@@ -744,7 +817,7 @@ async fn search_cases_inner(
                     .map(|(_id, addr)| addr)
                     .collect(),
             };
-
+            tracing::info!(docs = docs.len(), "case_group debug: docs collected");
             for doc_address in docs {
                 if let Some(id) = searcher
                     .doc::<TantivyDocument>(doc_address)
@@ -1007,6 +1080,24 @@ pub async fn api_search(query: Query<QuerySearch>, state: State<AppState>) -> im
 
 /// Count-only endpoint: the same filters and keyword, but buckets instead of
 /// documents. `group_by=court,year` returns one terms aggregation per group.
+/// GET /api/case_groups — 案级 facet 的清单面：按成员数降序列出案组（离线批处理
+/// 产物 case-groups.jsonl，2026-12-30）。size 默认 20，上限 1000。
+pub async fn api_case_groups(
+    Query(input): Query<crate::query::CaseGroupsQuery>,
+) -> impl IntoResponse {
+    let size = input.size.unwrap_or(20).clamp(1, 1000);
+    let mut rows: Vec<(String, usize)> = CASE_GROUPS
+        .iter()
+        .map(|(g, m)| (g.clone(), m.len()))
+        .collect();
+    rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    Json(serde_json::json!({
+        "total_groups": rows.len(),
+        "groups": rows.iter().take(size).map(|(g, c)| serde_json::json!({
+            "case_group_id": g, "count": c})).collect::<Vec<_>>(),
+    }))
+}
+
 pub async fn api_facets(query: Query<QuerySearch>, state: State<AppState>) -> impl IntoResponse {
     match search_cases(query, state).await {
         Ok((_, search_meta, facets)) => Json(serde_json::json!({

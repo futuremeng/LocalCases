@@ -12,6 +12,10 @@ pub struct Config {
     pub raw_data_path: Option<String>,
     pub export_limit: Option<usize>,
     pub max_results: Option<usize>,
+    /// 案级 facet 映射文件（case-groups.jsonl，离线批处理产物，2026-12-30）。
+    /// 未配置时 case_group 过滤不可用（API 返回 400）。
+    #[serde(default)]
+    pub case_group_map: Option<String>,
     /// Facet groups the search page shows when the request named none. Default:
     /// court, year, case_type, procedure_group. `law` over the full corpus adds
     /// ~2.5 s to every page, so it is not in the default set.

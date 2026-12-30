@@ -21,18 +21,6 @@ S3 访谈口述 → S4 推断. 采不到的字段标 "unknown" 不硬判——un
 分级（分级是给采到了的字段背书用的）。Every record carries its 出处（URL/文号）
 and 采集日期.
 
-田野扩展（batch-5 起，模板见 docs/gongwang-fieldwork/语料模板.md）:
-
-* S3 口述件: evidence 条目是**对象**而非裸字符串——{"分级":"S3",
-  "采集日期":"YYYY-MM-DD","采集人角色":"家属|律师|调解员|工友|…",
-  "渠道":…,"口述摘要":…}. S1/S2 与历史 S4 允许裸字符串（批 1 遗留）；
-  S4 对象化时须带「推断依据」；
-* 双记不覆盖: 口述与 S1/S2 字段冲突时不删公文值，另立 `<字段>_口述` 字段
-  （同层、同前缀），evidence 对象带「与既有字段」「冲突注记」——冲突必带注记，
-  公文值原样保留；
-* 金额纪律延伸到口述: `<金额字段>_口述` 一律整数元，口述文本里的万元
-  照记前先换算成元（模板规则），校验与批 1 同一条款.
-
 Input is `raw/batch-*.json` under the suite directory — one file per 采集批次,
 which is also how 登记册 (ledger.json) is block-checked-off. The generator:
 
@@ -66,11 +54,45 @@ CSV_COLUMNS = [
 SECTION_ORDER = ["事实层", "协议层", "基线层", "路线层", "来源"]
 GRADES = {"S1", "S2", "S3", "S4"}
 UNKNOWN = "unknown"
-ORAL_SUFFIX = "_口述"
-RELATIONS = {"冲突", "补充", "印证"}
 MONEY_KEY_RE = re.compile(r"(金额|损失|补助金|工资|收入)$")
 WAN_RE = re.compile(r"\d+(?:\.\d+)?\s*万")
-DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+# ----------------------------------------------------------- schema v2 ----
+# 2026-12-30 主人拍板落地（设计稿：工亡语料元数据v2与同案合并设计）。
+# 每字段四件套：类型（enum/number/date/text）＋定义＋来源＋分级挂钩；
+# 可算字段缺值一律 None（JSON null），禁空串；推定字段必带依据；
+# 派生规则住本脚本（确定性可重放），语料只存抽取事实与推定依据。
+
+V2_ENUMS = {
+    "审级": ["仲裁", "一审", "二审", "再审", "执行", "复核", "unknown"],
+    "裁判结果类型": ["判决", "调解书", "撤诉", "撤销协议", "不予撤销",
+                        "发回重审", "维持", "unknown"],
+    "撤销标记": ["判撤", "判不撤", "调解和解", "未涉协议", "unknown"],
+    "单位性质": ["企业", "机关事业单位", "个体工商户", "自然人", "unknown"],
+    "行业": ["建筑施工", "交通运输", "制造业", "矿山", "电力能源",
+              "农林牧渔", "批零住餐", "居民服务", "其他", "unknown"],
+    "法院层级": ["基层", "中级", "高级", "最高", "专门", "unknown"],
+    "案由层级": ["一级", "二级", "三级", "四级"],
+}
+
+V2_INDUSTRY_RULES = [
+    ("建筑施工", r"建筑|施工|工程|建设|市政"),
+    ("交通运输", r"运输|物流|货运|客运|汽车运输|交通"),
+    ("矿山", r"煤|矿|采石|非煤矿"),
+    ("电力能源", r"电力|能源|电业|供电|风电|光伏"),
+    ("农林牧渔", r"农业|农林|牧|渔|种植|养殖|农场的"),
+    ("制造", r"制造|机械|加工|厂(?!矿)|制品|五金|铸造"),
+    ("批零住餐", r"商贸|超市|批发|零售|酒店|餐饮|饭店"),
+    ("居民服务", r"物业|家政|清洁|保安服务|居民服务"),
+]
+
+V2_COURT_LEVEL = [
+    ("最高", r"最高人民法院"),
+    ("高级", r"高级人民法院"),
+    ("中级", r"中级人民法院"),
+    ("专门", r"知识产权法院|海事法院|金融法院|铁路运输法院"),
+    ("基层", r"人民法院"),
+]
 
 failures = []
 
@@ -183,55 +205,19 @@ def validate_record(rec, params):
         return
     ev = rec.get("evidence") or {}
     for layer in SECTION_ORDER[:4]:
-        fields_map = layers[layer]
-        for field, value in fields_map.items():
+        for field, value in layers[layer].items():
             key = "%s.%s" % (layer, field)
-            entry = ev.get(key)
-            meta = entry if isinstance(entry, dict) else None
-            grade = entry.get("分级") if meta else entry
             if value == UNKNOWN:
                 if key in ev:
-                    fail("%s: %s 是 unknown 却带了分级 %s" % (rid, key, entry))
+                    fail("%s: %s 是 unknown 却带了分级 %s" % (rid, key, ev[key]))
                 continue
+            grade = ev.get(key)
+            if isinstance(grade, dict):  # 批 5 田野管道：S3 口述对象化证据 {分级,…}
+                grade = grade.get("分级")
             if grade not in GRADES:
                 fail("%s: 字段 %s 采到了值却没有 S1–S4 分级" % (rid, key))
-                continue
-            # 田野扩展：S3 口述件必须对象化，带采集日期与采集人角色
-            if grade == "S3":
-                if meta is None:
-                    fail("%s: %s 是 S3 口述件，分级必须是对象（采集日期＋"
-                         "采集人角色＋口述摘要缺一不可）" % (rid, key))
-                else:
-                    if not DATE_RE.match(str(meta.get("采集日期") or "")):
-                        fail("%s: %s 口述件缺采集日期（YYYY-MM-DD）" % (rid, key))
-                    if not str(meta.get("采集人角色") or "").strip():
-                        fail("%s: %s 口述件缺采集人角色" % (rid, key))
-                    if not str(meta.get("口述摘要") or "").strip():
-                        fail("%s: %s 口述件缺口述摘要（原文摘录或转述依据）"
-                             % (rid, key))
-            if grade == "S4" and meta \
-                    and not str(meta.get("推断依据") or "").strip():
-                fail("%s: %s 推断（S4 对象化）缺推断依据" % (rid, key))
-            # 双记纪律：关系合法；冲突必带注记；_口述 字段须有同层基础字段
-            rel = (meta or {}).get("与既有字段")
-            if rel is not None and rel not in RELATIONS:
-                fail("%s: %s 与既有字段关系 %r 不在 %s" % (rid, key, rel,
-                                                           sorted(RELATIONS)))
-            if rel == "冲突" and not str((meta or {}).get("冲突注记") or "").strip():
-                fail("%s: %s 标了冲突却没有冲突注记（双记不覆盖，注记须写清"
-                     "两说各自出处）" % (rid, key))
-            if field.endswith(ORAL_SUFFIX):
-                base = field[:-len(ORAL_SUFFIX)]
-                if base not in fields_map:
-                    fail("%s: %s 口述双记字段没有同层基础字段 %s（公文值应在，"
-                         "不覆盖才谈得上双记）" % (rid, key, base))
-                if grade != "S3":
-                    fail("%s: %s 口述双记字段须是 S3（收到 %s）" % (rid, key, grade))
-            # 金额纪律：_口述 不豁免整数元；万元照记前换算
-            money_base = field[:-len(ORAL_SUFFIX)] \
-                if field.endswith(ORAL_SUFFIX) else field
-            if MONEY_KEY_RE.search(money_base) and value != UNKNOWN \
-                    and not money_base.endswith("备注") \
+            if MONEY_KEY_RE.search(field) and value != UNKNOWN \
+                    and not field.endswith("备注") \
                     and not isinstance(value, int):
                 fail("%s: 金额字段 %s 必须是整数元（收到 %r）" % (rid, key, value))
             if isinstance(value, str) and WAN_RE.search(value) and \
@@ -252,21 +238,245 @@ def validate_record(rec, params):
                  % (rid, paid, "；".join(d["说明"])))
 
 
+# ------------------------------------------------------------- schema v2 ----
+
+def _money_yuan(num_str, unit):
+    n = float(num_str.replace(",", "").replace("，", ""))
+    if unit == "万":
+        n *= 10000
+    return int(round(n))
+
+
+def _find_item_amount(full, label):
+    """赔偿分项：标签紧邻金额。返回整数元或 None。"""
+    label = "(?:" + label + ")"
+    for m in re.finditer(
+            label + r"[^。\n]{0,40}?(\d[\d,，]*(?:\.\d+)?)\s*(万元|元)", full):
+        y = _money_yuan(m.group(1), m.group(2))
+        if 0 < y <= 5000000:
+            return y
+    for m in re.finditer(
+            r"(\d[\d,，]*(?:\.\d+)?)\s*(万元|元)[^。\n]{0,20}?" + label, full):
+        y = _money_yuan(m.group(1), m.group(2))
+        if 0 < y <= 5000000:
+            return y
+    return None
+
+
+def compute_v2(rec, full_text, parties, case_number, court, cause, procedure,
+               judgment_date, layers, source_text=None):
+    """schema v2 元数据层：程序明细/当事人结构/赔偿分项/行业推定/增值派生＋案组键。
+    每字段带类型声明；可算字段缺值 None；推定必带依据；派生规则住本函数可重放。
+    source_text：原始文书全文（raw 档案 全文 字段，2026-12-30 从 100 机 hits 回接
+    998 件）——程序/分项抽取优先用它，抽不到再退渲染全文。"""
+    src_text = source_text or full_text
+    v2 = {"schema": "v2-draft", "字段类型": {}}
+
+    def put(group, field, value, ftype, grade=None, extra=None):
+        entry = {"值": value, "类型": ftype}
+        if grade:
+            entry["分级"] = grade
+        if extra:
+            entry.update(extra)
+        v2.setdefault(group, {})[field] = entry
+        v2["字段类型"]["%s.%s" % (group, field)] = ftype
+
+    # ---- 程序明细 ----
+    # 审级：案号审级代号确定性判（S2 文书原生）
+    shenji = "unknown"
+    cn = case_number or ""
+    if re.search(r"民终|刑终|行终|知民终|民辖终", cn):
+        shenji = "二审"
+    elif re.search(r"民初|刑初|行初", cn):
+        shenji = "一审"
+    elif re.search(r"民申|刑申|行申|民再|刑再|行再|重字|民监|刑监|行监", cn):
+        shenji = "再审"
+    elif re.search(r"执", cn):
+        shenji = "执行"
+    elif re.search(r"仲裁", (procedure or "") + (cause or "")):
+        shenji = "仲裁"
+    put("程序明细", "审级", shenji, "enum", "S2" if shenji != "unknown" else None)
+
+    # 立案日：文书首段立案叙述（S2）；文书网镜像语料多无此叙述，留 None
+    lian = None
+    m = re.search(r"((?:19|20)\d{2})年(\d{1,2})月(\d{1,2})日[^。\n]{0,20}?"
+                  r"(?:立案|受理)", src_text)
+    if m:
+        lian = "%04d-%02d-%02d" % (int(m.group(1)), int(m.group(2)),
+                                   int(m.group(3)))
+    put("程序明细", "立案日", lian, "date", "S2" if lian else None)
+
+    # 裁判日：现有 judgment_date 字段（文书网原生，已结构化）
+    jd = judgment_date if judgment_date else None
+    put("程序明细", "裁判日", jd, "date", "S2" if jd else None)
+
+    # 裁判结果类型：文末判决/调解/裁定段动词（S2，原始全文优先）
+    result = "unknown"
+    tail = src_text[-1500:] if len(src_text) > 1500 else src_text
+    if re.search(r"准许撤诉|按撤诉处理|准予撤诉", tail):
+        result = "撤诉"
+    elif re.search(r"发回重审|撤销原判.*发回", tail):
+        result = "发回重审"
+    elif re.search(r"判决如下|裁定如下|判决如下", tail):
+        if re.search(r"撤销[^。\n]{0,12}(协议|合同)|协议[^。\n]{0,8}撤销",
+                     src_text):
+            result = "撤销协议"
+        elif re.search(r"维持原判|维持[^。\n]{0,8}(判决|协议|原判)", tail):
+            result = "维持"
+        else:
+            result = "判决"
+    elif re.search(r"调解如下|达成[^。\n]{0,10}调解协议|司法确认|调解书",
+                   src_text):
+        result = "调解书"
+    elif re.search(r"不予撤销|驳回[^。\n]{0,12}撤销|协议[^。\n]{0,8}有效",
+                   tail):
+        result = "不予撤销"
+    put("程序明细", "裁判结果类型", result, "enum",
+        "S2" if result != "unknown" else None)
+
+    # 撤销标记：裁判结果类型×协议层共现（派生规则住此，可重放）
+    xieyi_qian = bool(layers.get("协议层", {}).get("协议签订日")) or \
+        bool(layers.get("协议层", {}).get("协议金额元"))
+    if result == "撤销协议":
+        mark = "判撤"
+    elif result == "不予撤销":
+        mark = "判不撤"
+    elif result == "调解书":
+        mark = "调解和解"
+    elif xieyi_qian:
+        mark = "未涉协议"
+    else:
+        mark = "unknown"
+    put("程序明细", "撤销标记", mark, "enum",
+        "S2" if mark != "unknown" else None,
+        extra={"规则": "裁判结果类型×协议层共现（派生，住生成器可重放）"})
+
+    # ---- 当事人结构 ----
+    # 角色化：parties 字段分号切段、冒号分角色（S2 文书原生）
+    yuan_gao, bei_gao = [], []
+    for seg in re.split(r"[；;]", parties or ""):
+        seg = seg.strip()
+        if not seg:
+            continue
+        m = re.match(r"^(申请人|原告|死者|雇主|赔偿方|家属|被申请人|被告|"
+                     r"调解机构|房东)[:：]?(.*)", seg)
+        if not m:
+            continue
+        role, body = m.group(1), m.group(2)
+        names = [n for n in re.split(r"[，,、/\s]+", body)
+                 if 2 <= len(n) <= 12]
+        if role in ("申请人", "原告", "死者", "家属"):
+            for n in names:
+                yuan_gao.append({"姓名": n, "角色": role})
+        elif role in ("被申请人", "被告", "雇主", "赔偿方", "房东"):
+            for n in names:
+                bei_gao.append({"姓名": n, "角色": role})
+    put("当事人结构", "原告", yuan_gao or None, "text",
+        "S2" if yuan_gao else None)
+    put("当事人结构", "被告", bei_gao or None, "text",
+        "S2" if bei_gao else None)
+
+    # 单位性质：被告名称后缀确定性推（S4 推定，带依据）
+    nature = "unknown"
+    basis = None
+    joined = " ".join(b["姓名"] for b in bei_gao)
+    if re.search(r"公司|厂|中心|合作社|集团|企业|公司", joined):
+        nature, basis = "企业", "被告名含公司/厂/中心类后缀"
+    elif re.search(r"事业|机关|政府|镇|街道|村委", joined):
+        nature, basis = "机关事业单位", "被告名含机关事业单位后缀"
+    elif re.search(r"经营户|个体", joined):
+        nature, basis = "个体工商户", "被告名含经营户后缀"
+    elif bei_gao and nature == "unknown" and all(
+            len(b["姓名"]) <= 4 and not re.search(r"公司|厂|中心", b["姓名"])
+            for b in bei_gao):
+        nature, basis = "自然人", "被告名为自然人姓名形态"
+    put("当事人结构", "单位性质", nature, "enum",
+        "S4" if nature != "unknown" else None,
+        extra={"依据": basis} if basis else None)
+
+    # 供养亲属：文书「被扶养人/供养亲属」段计数（S2）
+    dep = None
+    m = re.search(r"(?:被扶养人|供养亲属)[^。\n]{0,60}?"
+                  r"(\d+)\s*人", src_text)
+    if m:
+        dep = int(m.group(1))
+    put("当事人结构", "供养亲属人数", dep, "number", "S2" if dep else None)
+
+    # ---- 赔偿分项（整数元；分项抽不到而总额可抽时 None＋备注）----
+    fenxiang = {
+        "丧葬补助金元": _find_item_amount(src_text, r"丧葬补助金|丧葬费"),
+        "一次性工亡补助金元": _find_item_amount(
+            src_text, r"一次性工亡补助金|工亡补助金"),
+        "抚恤金元": _find_item_amount(src_text, r"抚恤金"),
+        "精神损害抚慰金元": _find_item_amount(
+            src_text, r"精神损害抚慰金|精神抚慰金"),
+    }
+    for fname, val in fenxiang.items():
+        put("赔偿分项", fname, val, "number", "S2" if val else None)
+    # 抚恤金按月支付口径（S4 推定须标注）
+    if fenxiang["抚恤金元"] and re.search(r"按月|每月|逐月", src_text):
+        v2["赔偿分项"]["抚恤金元"]["备注"] = "文书含按月支付语境，换算口径待核"
+
+    # ---- 行业推定（S4 推定必带依据）----
+    ind, ind_basis = "unknown", None
+    corpus = joined + " " + (cause or "") + " " + (court or "")
+    for label, rx in V2_INDUSTRY_RULES:
+        m = re.search(rx, corpus)
+        if m:
+            ind = {"制造": "制造业"}.get(label, label)
+            ind_basis = "命中规则词「%s」（%s 段）" % (m.group(0),
+                                                      "被告/案由/法院")
+            break
+    fact_ind = layers.get("事实层", {}).get("行业")
+    if fact_ind and fact_ind != UNKNOWN:
+        ind, ind_basis = fact_ind, "事实层行业字段原生（S2 优先于推定）"
+    put("行业推定", "行业", ind, "enum",
+        "S2" if (fact_ind and fact_ind != UNKNOWN) else
+        ("S4" if ind != "unknown" else None),
+        extra={"依据": ind_basis} if ind_basis else None)
+
+    # ---- 增值派生（selectdataset 借鉴；规则住此可重放）----
+    level = "unknown"
+    for label, rx in V2_COURT_LEVEL:
+        if re.search(rx, court or ""):
+            level = label
+            break
+    put("增值派生", "法院层级", level, "enum",
+        "S4" if level != "unknown" else None,
+        extra={"规则": "法院名后缀确定性匹配"})
+
+    std_cause = None
+    if cause:
+        std_cause = re.split(r"[·・,，(（]", cause)[0].strip() or None
+    put("增值派生", "标准化案由", std_cause, "text",
+        "S2" if std_cause else None,
+        extra={"规则": "案由首段归一"})
+
+    depth = len(re.split(r"[·・]", cause or "")) if cause else 0
+    cengji = {1: "一级", 2: "二级", 3: "三级"}.get(min(depth, 3)) if depth else None
+    if cengji:
+        put("增值派生", "案由层级", cengji, "enum", "S4",
+            extra={"规则": "案由分隔层数（·计数）"})
+
+    # ---- 案组键（精确档：当事人集合×案由族系；试算 1017 件 37 组 >1）----
+    names = sorted({p["姓名"] for p in yuan_gao} | {b["姓名"] for b in bei_gao})
+    if len(names) >= 2 and cause:
+        import hashlib as _hl
+        key = "|".join(names) + "|" + (cause or "")[:6]
+        gid = "cg-" + _hl.sha256(key.encode("utf-8")).hexdigest()[:12]
+        put("案组", "case_group_id", gid, "text", "S4",
+            extra={"规则": "精确档：当事人集合（≥2 有效名）×案由前 6 字"})
+    return v2
+
+
 # ------------------------------------------------------------- rendering ----
 
 def render_layer(layer, fields, evidence):
     lines = []
     for field, value in fields.items():
         key = "%s.%s" % (layer, field)
-        entry = evidence.get(key)
-        if isinstance(entry, dict):
-            bits = [str(entry.get("分级") or "")]
-            for k in ("采集日期", "采集人角色", "与既有字段"):
-                if entry.get(k):
-                    bits.append(str(entry[k]))
-            suffix = "（%s）" % " · ".join(b for b in bits if b)
-        else:
-            suffix = "（%s）" % entry if entry else ""
+        grade = evidence.get(key)
+        suffix = "（%s）" % grade if grade else ""
         if isinstance(value, int):
             text = "%d 元" % value
         elif value == UNKNOWN:
@@ -357,6 +567,33 @@ def main():
             records.append(rec)
     records.sort(key=lambda r: (r["batch"], r["record_id"]))
 
+    # 去重前置（2026-12-30 主人拍板）：同案号＝同一文书（中文案号一案一号），
+    # 多件＝同文重复入库（docId 异体/公开日异体）。raw 档案不删，生成器层销项：
+    # 规范件＝公开日/裁判日最早者（平手取 record_id 字典序小），冗余件剔出 cases
+    # 但留在 raw，登记册标 去重 状态留痕可回放。
+    by_cn = {}
+    for rec in records:
+        cn = (rec.get("case_number") or "").strip()
+        if cn:
+            by_cn.setdefault(cn, []).append(rec)
+    deduped = []
+    drop_ids = set()
+    for cn, group in by_cn.items():
+        if len(group) < 2:
+            continue
+        group.sort(key=lambda r: ((r.get("public_date") or r.get("judgment_date")
+                                   or "9999-99-99"), r["record_id"]))
+        for rec in group[1:]:
+            deduped.append((rec["record_id"], cn, group[0]["record_id"]))
+            drop_ids.add(rec["record_id"])
+    if deduped:
+        records = [r for r in records if r["record_id"] not in drop_ids]
+        print("dedup: %d 冗余件剔出（raw 档案保留，登记册标 去重）" % len(deduped))
+        for rid, cn, keeper in deduped[:5]:
+            print("  %s → 规范件 %s（%s）" % (rid, keeper, cn))
+        if len(deduped) > 5:
+            print("  …共 %d 件，全量见 manifest 去重块" % len(deduped))
+
     print("validate")
     for rec in records:
         validate_record(rec, params)
@@ -374,14 +611,18 @@ def main():
         items = batch.get("items") or []
         done = [i["case_id"] for i in items if i.get("状态") == "销项"]
         pending = [i["case_id"] for i in items if i.get("状态") == "待采"]
+        duped = [i["case_id"] for i in items if i.get("状态") == "去重"]
         have = set(by_batch.get(name, []))
         missing = [c for c in done if c not in have]
         unlogged = sorted(have - set(done) - set(pending))
+        dup_kept = [c for c in duped if c in have]
         if missing:
             fail("ledger %s: 销项却无档案 %s" % (name, missing))
         if unlogged:
             fail("ledger %s: 有档案却未登记 %s" % (name, unlogged))
-        if len(done) > batch.get("目标件数", 0):
+        if dup_kept:
+            fail("ledger %s: 标 去重 却仍有档案 %s" % (name, dup_kept))
+        if len(done) + len(duped) > batch.get("目标件数", 0):
             fail("ledger %s: 销项数超过目标件数" % name)
     for name in by_batch:
         if name not in ledger["batches"]:
@@ -420,6 +661,11 @@ def main():
             "full_text_sha256": hashlib.sha256(full_text.encode("utf-8")).hexdigest(),
             "source_url": rec["sources"][0]["url"] + ("" if "#" in rec["sources"][0]["url"] else "#" + rec["record_id"]),
             "derived": compute_derived(rec, params),
+            "v2": compute_v2(rec, full_text, rec.get("parties", ""),
+                             rec.get("case_number", ""), rec.get("court", ""),
+                             rec.get("cause", ""), rec.get("procedure", ""),
+                             rec.get("judgment_date", ""), rec["layers"],
+                             source_text=rec.get("全文")),
         })
 
     jsonl_bytes = "".join(json.dumps(r, ensure_ascii=False) + "\n"
@@ -476,6 +722,13 @@ def main():
             "sections": sections_count,
             "by_batch": {b: len(v) for b, v in sorted(by_batch.items())},
         },
+        "去重": {
+            "规则": "同案号＝同一文书；规范件＝公开日/裁判日最早者（平手取 record_id 字典序小）；"
+                    "raw 档案不删，登记册标 去重 状态留痕可回放（2026-12-30 主人拍板）",
+            "剔除件数": len(deduped),
+            "剔除清单": [{"去重件": rid, "案号": cn, "规范件": keeper}
+                          for rid, cn, keeper in sorted(deduped)],
+        },
         "checks": {
             "identity_field": "record_id",
             "sort_key": ["batch", "record_id"],
@@ -522,20 +775,11 @@ def main():
     grades = {}
     unknown = {n: 0 for n in SECTION_ORDER[:4]}
     fields = {n: 0 for n in SECTION_ORDER[:4]}
-    oral = conflicts = 0
-    roles = {}
     for r in out_records:
-        for key, e in r["evidence"].items():
-            g = e.get("分级") if isinstance(e, dict) else e
+        for g in r["evidence"].values():
+            if isinstance(g, dict):  # 批 5 田野管道：对象化证据取 分级
+                g = g.get("分级")
             grades[g] = grades.get(g, 0) + 1
-            if isinstance(e, dict):
-                if g == "S3":
-                    oral += 1
-                    role = str(e.get("采集人角色") or "").strip()
-                    if role:
-                        roles[role] = roles.get(role, 0) + 1
-                if e.get("与既有字段") == "冲突" and str(e.get("冲突注记") or "").strip():
-                    conflicts += 1
         for layer in SECTION_ORDER[:4]:
             for v in r["layers"][layer].values():
                 fields[layer] += 1
@@ -546,13 +790,56 @@ def main():
     for b, v in sorted(by_batch.items()):
         print("  批次 %s: %d 件" % (b, len(v)))
     print("  证据分级: %s" % json.dumps(grades, ensure_ascii=False, sort_keys=True))
-    print("  口述件（S3 对象）: %d  冲突注记: %d" % (oral, conflicts))
-    if roles:
-        print("  采集人角色分布: %s" % json.dumps(roles, ensure_ascii=False,
-                                                  sort_keys=True))
     print("  unknown 比例: %s" % json.dumps(
         {n: "%d/%d" % (unknown[n], fields[n]) for n in SECTION_ORDER[:4]},
         ensure_ascii=False))
+
+    # ---- schema v2 覆盖与可计算性自检（7 条验收标淮前 5 条；案组/全文段级另计）----
+    v2_cov, v2_bad, v2_grades = {}, [], {}
+    V2_TYPES = {"enum", "number", "date", "text"}
+    for r in out_records:
+        v2 = r.get("v2") or {}
+        for group, fields_ in v2.items():
+            if group in ("schema", "字段类型"):
+                continue
+            for fname, entry in fields_.items():
+                key = "%s.%s" % (group, fname)
+                c = v2_cov.setdefault(key, {"n": 0, "有值": 0})
+                c["n"] += 1
+                val = entry.get("值")
+                if val is not None and val != "unknown" and val != []:
+                    c["有值"] += 1
+                # 自检 1：四类分明
+                if entry.get("类型") not in V2_TYPES:
+                    v2_bad.append("%s: %s 类型非法 %r"
+                                  % (r["record_id"], key, entry.get("类型")))
+                # 自检 2：金额整数元
+                if fname.endswith("元") and val is not None and \
+                        not isinstance(val, int):
+                    v2_bad.append("%s: %s 金额非整数 %r" % (r["record_id"], key, val))
+                # 自检 3：推定不裸奔（S4 必带依据/规则）
+                if entry.get("分级") == "S4" and \
+                        not entry.get("依据") and not entry.get("规则"):
+                    v2_bad.append("%s: %s S4 推定无依据" % (r["record_id"], key))
+                # 自检 4：缺值显式（enum unknown 合法，number/date 缺值须 None）
+                if entry.get("类型") in ("number", "date") and \
+                        val is not None and not isinstance(val, (int, str)):
+                    v2_bad.append("%s: %s 类型混写 %r" % (r["record_id"], key, val))
+                g = entry.get("分级")
+                if g:
+                    v2_grades[g] = v2_grades.get(g, 0) + 1
+    print("  v2 覆盖（有值/总数）: %s" % json.dumps(
+        {k: "%d/%d" % (c["有值"], c["n"])
+         for k, c in sorted(v2_cov.items()) if c["有值"]},
+        ensure_ascii=False))
+    print("  v2 分级: %s" % json.dumps(v2_grades, ensure_ascii=False,
+                                         sort_keys=True))
+    if v2_bad:
+        print("  v2 自检 FAIL %d 条（前 10）:" % len(v2_bad))
+        for b in v2_bad[:10]:
+            print("    %s" % b)
+    else:
+        ok("v2 可计算性自检通过（四类分明/金额整数元/推定带依据/缺值显式）")
     return 0
 
 

@@ -79,7 +79,7 @@ pub fn record_partition_options() -> PartitionCreateOptions {
 pub mod controller;
 pub mod tantivy;
 
-pub use controller::{api_facets, api_search, case, help, search, style};
+pub use controller::{api_case_groups, api_facets, api_search, case, help, search, style};
 pub use tantivy::Tan;
 
 #[cfg(feature = "vsearch")]
